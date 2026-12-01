@@ -150,6 +150,7 @@ export class HybridCandleRepository extends CandleRepository {
       case 'yfinance': case 'yahoo': return this.yahooRepo;
       case 'alphavantage': return this.alphaVantageRepo;
       case 'deriv': return this.engineRepo;
+      case 'mt5': return this.derivRepo;
       default: return null;
     }
   }

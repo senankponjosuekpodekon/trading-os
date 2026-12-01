@@ -140,6 +140,122 @@ async def fetch_twelvedata_klines(symbol: str, interval: str, limit: int = 300) 
         return None
 
 
+# ── MT5 bridge provider — feed du broker d'exécution lui-même ──
+# Activé via PRICE_FEED_PROVIDERS (ex: "mt5,binance,deriv,twelvedata,yfinance").
+# Mêmes règles de mapping que l'API (mt5.connector / deriv-candle.repo).
+_MT5_MAP = {
+    'WTI/USD': 'US Oil', 'BRENT/USD': 'UK Brent Oil',
+    'WTI': 'US Oil', 'BRENT': 'UK Brent Oil',
+    'NGAS/USD': 'NGAS', 'NGAS': 'NGAS',
+    'SPX500': 'US SP 500', 'NAS100': 'US Tech 100', 'US30': 'Wall Street 30',
+    'GER30': 'Germany 40', 'UK100': 'UK 100', 'FRA40': 'France 40',
+    'JPN225': 'Japan 225', 'JP225': 'Japan 225',
+    'V75': 'Volatility 75 Index', 'V50': 'Volatility 50 Index',
+    'V25': 'Volatility 25 Index', 'V10': 'Volatility 10 Index',
+    'V100': 'Volatility 100 Index',
+    'BOOM1000': 'Boom 1000 Index', 'BOOM500': 'Boom 500 Index',
+    'CRASH1000': 'Crash 1000 Index', 'CRASH500': 'Crash 500 Index',
+    'JUMP75': 'Jump 75 Index',
+    'BTC/USDT': 'BTCUSD', 'ETH/USDT': 'ETHUSD', 'SOL/USDT': 'SOLUSD',
+    'XRP/USDT': 'XRPUSD', 'ADA/USDT': 'ADAUSD', 'BNB/USDT': 'BNBUSD',
+    'LTC/USDT': 'LTCUSD', 'DOT/USDT': 'DOTUSD',
+    'BTC/USD': 'BTCUSD', 'ETH/USD': 'ETHUSD', 'SOL/USD': 'SOLUSD',
+    'XRP/USD': 'XRPUSD', 'ADA/USD': 'ADAUSD', 'BNB/USD': 'BNBUSD',
+    'LTC/USD': 'LTCUSD', 'DOT/USD': 'DOTUSD',
+    'BCH/USDT': 'BCHUSD', 'BCH/USD': 'BCHUSD',
+}
+
+_mt5_symbols_cache: tuple[float, frozenset] | None = None
+
+
+def _mt5_bridge_env():
+    url = os.environ.get("MT5_BRIDGE_URL", "http://localhost:5555").rstrip("/")
+    token = os.environ.get("MT5_BRIDGE_TOKEN", "")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return url, headers
+
+
+async def _mt5_deriv_symbols() -> frozenset:
+    global _mt5_symbols_cache
+    if _mt5_symbols_cache and time.monotonic() - _mt5_symbols_cache[0] < 86_400:
+        return _mt5_symbols_cache[1]
+    url, headers = _mt5_bridge_env()
+    client = _get_http_client(pool=5, name="mt5bridge")
+    r = await client.get(f"{url}/symbols", headers=headers)
+    r.raise_for_status()
+    names = frozenset(r.json().get("symbols") or [])
+    _mt5_symbols_cache = (time.monotonic(), names)
+    return names
+
+
+async def _mt5_resolve(symbol: str) -> Optional[str]:
+    """app-symbol → nom Deriv, ou None si absent du compte."""
+    direct = _MT5_MAP.get(symbol)
+    if direct:
+        return direct
+    try:
+        avail = await _mt5_deriv_symbols()
+    except Exception:
+        return None
+    no_slash = symbol.replace('/', '')
+    if len(no_slash) == 6 and no_slash.isalpha():
+        return no_slash if no_slash in avail else None
+    base = symbol.split('/')[0].upper()
+    for suffix in ('.OQ', '.N', '.US', ''):
+        if base + suffix in avail:
+            return base + suffix
+    return None
+
+
+@rate_limit(max_concurrent=8, min_delay=0.05)
+async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Optional[pd.DataFrame]:
+    """Bougies lues sur le terminal MT5 (même feed que l'exécution) — les
+    signaux nés de ces prix ne sont jamais 'hors zone' au fill."""
+    try:
+        deriv_sym = await _mt5_resolve(symbol)
+    except Exception:
+        return None
+    if not deriv_sym:
+        return None
+    url, headers = _mt5_bridge_env()
+    cache_key = f"mt5:{deriv_sym}:{interval}:{limit}"
+    if cache_key in _klines_cache:
+        ts, df = _klines_cache[cache_key]
+        if time.monotonic() - ts < _get_cache_ttl(interval):
+            return df
+    try:
+        client = _get_http_client(pool=5, name="mt5bridge")
+        now_ms = int(time.time() * 1000)
+        r = await client.get(
+            f"{url}/candles/{deriv_sym}",
+            params={"timeframe": interval, "start": now_ms - limit * 86_400_000, "end": now_ms},
+            headers=headers,
+        )
+        if r.status_code != 200:
+            return None
+        candles_raw = r.json().get("candles") or []
+        if not candles_raw:
+            return None
+        df = pd.DataFrame([
+            {
+                "time":   c["timestamp"],
+                "open":   float(c["open"]),
+                "high":   float(c["high"]),
+                "low":    float(c["low"]),
+                "close":  float(c["close"]),
+                "volume": float(c.get("tick_volume", 0)),
+            }
+            for c in candles_raw[-limit:]
+        ])
+        _klines_cache[cache_key] = (time.monotonic(), df)
+        df.attrs["provider"] = "mt5"
+        logger.info("mt5_klines", symbol=deriv_sym, interval=interval, rows=len(df))
+        return df
+    except Exception as exc:
+        logger.warning("mt5_klines_error", symbol=deriv_sym, error=str(exc))
+        return None
+
+
 @rate_limit(max_concurrent=15, min_delay=0.05)
 async def fetch_deriv_klines(symbol: str, interval: str, limit: int = 300) -> Optional[pd.DataFrame]:
     """Fetch OHLCV from Deriv WebSocket — for synthetic indices.
@@ -382,6 +498,7 @@ async def fetch_binance_klines_unlimited(symbol: str, interval: str, limit: int 
 
 # ── Parallel klines fallback ─────────────────────────────────────────
 _PROVIDER_FUNCS = {
+    "mt5": fetch_mt5_klines,
     "binance": fetch_binance_klines,
     "deriv": fetch_deriv_klines,
     "twelvedata": fetch_twelvedata_klines,
@@ -391,9 +508,24 @@ _PROVIDER_FUNCS = {
 DEFAULT_PROVIDER_ORDER = ["binance", "deriv", "twelvedata", "yfinance"]
 
 
+def _provider_order() -> list[str]:
+    """Ordre des providers de bougies — surchargé par PRICE_FEED_PROVIDERS
+    (ex. "mt5,binance,deriv,twelvedata,yfinance" pour générer les signaux
+    sur le feed broker MT5 quand l'exécution passe par le même bridge)."""
+    raw = os.environ.get("PRICE_FEED_PROVIDERS", "").strip()
+    if not raw:
+        return DEFAULT_PROVIDER_ORDER
+    order = [p.strip().lower() for p in raw.split(",") if p.strip().lower() in _PROVIDER_FUNCS]
+    return order or DEFAULT_PROVIDER_ORDER
+
+
 def _provider_can_serve(provider: str, symbol: str) -> bool:
     """True si le provider a un mapping pour ce symbole. yfinance accepte
     aussi les tickers 'bruts' (même règle que fetch_yfinance_klines)."""
+    if provider == "mt5":
+        # Résolution dynamique (map + /symbols en cache) — le fetcher
+        # renvoie None vite si le symbole est absent du compte.
+        return bool(os.environ.get("MT5_BRIDGE_TOKEN"))
     if provider == "binance":
         return symbol in SYMBOL_TO_BINANCE
     if provider == "deriv":
@@ -444,7 +576,7 @@ async def fetch_klines_fallback(
     all four providers for every symbol then cancelling the losers was the
     mechanism that exhausted the shared connection pool (48h crypto outage).
     """
-    order = providers if providers is not None else DEFAULT_PROVIDER_ORDER
+    order = providers if providers is not None else _provider_order()
     capable = [p for p in order if _provider_can_serve(p, symbol)]
     # Symbole inconnu de tous les mappings → on laisse tous les providers
     # tenter (comportement historique, ex. ticker saisi manuellement).
