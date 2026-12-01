@@ -63,7 +63,6 @@ async def prefetch_klines():
             df = await fetch_klines_fallback(
                 sym,
                 tf,
-                providers=["binance", "deriv", "yfinance"],
                 timeout=6.0,
             )
             return sym, df is not None

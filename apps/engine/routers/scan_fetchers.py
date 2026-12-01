@@ -150,12 +150,24 @@ _MT5_MAP = {
     'SPX500': 'US SP 500', 'NAS100': 'US Tech 100', 'US30': 'Wall Street 30',
     'GER30': 'Germany 40', 'UK100': 'UK 100', 'FRA40': 'France 40',
     'JPN225': 'Japan 225', 'JP225': 'Japan 225',
-    'V75': 'Volatility 75 Index', 'V50': 'Volatility 50 Index',
-    'V25': 'Volatility 25 Index', 'V10': 'Volatility 10 Index',
+    'V5': 'Volatility 5 Index', 'V10': 'Volatility 10 Index',
+    'V15': 'Volatility 15 Index', 'V25': 'Volatility 25 Index',
+    'V30': 'Volatility 30 Index', 'V50': 'Volatility 50 Index',
+    'V75': 'Volatility 75 Index', 'V90': 'Volatility 90 Index',
     'V100': 'Volatility 100 Index',
-    'BOOM1000': 'Boom 1000 Index', 'BOOM500': 'Boom 500 Index',
-    'CRASH1000': 'Crash 1000 Index', 'CRASH500': 'Crash 500 Index',
-    'JUMP75': 'Jump 75 Index',
+    'V150': 'Volatility 150 (1s) Index', 'V250': 'Volatility 250 (1s) Index',
+    'V75_1S': 'Volatility 75 (1s) Index', 'V100_1S': 'Volatility 100 (1s) Index',
+    'VBOOM400': 'Volatility Boom 400 Index', 'VBOOM550': 'Volatility Boom 550 Index',
+    'VBOOM750': 'Volatility Boom 750 Index',
+    'VCRASH400': 'Volatility Crash 400 Index', 'VCRASH550': 'Volatility Crash 550 Index',
+    'VCRASH750': 'Volatility Crash 750 Index',
+    'BOOM300': 'Boom 300 Index', 'BOOM500': 'Boom 500 Index',
+    'BOOM1000': 'Boom 1000 Index',
+    'CRASH300': 'Crash 300 Index', 'CRASH500': 'Crash 500 Index',
+    'CRASH1000': 'Crash 1000 Index',
+    'JUMP10': 'Jump 10 Index', 'JUMP25': 'Jump 25 Index',
+    'JUMP50': 'Jump 50 Index', 'JUMP75': 'Jump 75 Index',
+    'JUMP100': 'Jump 100 Index',
     'BTC/USDT': 'BTCUSD', 'ETH/USDT': 'ETHUSD', 'SOL/USDT': 'SOLUSD',
     'XRP/USDT': 'XRPUSD', 'ADA/USDT': 'ADAUSD', 'BNB/USDT': 'BNBUSD',
     'LTC/USDT': 'LTCUSD', 'DOT/USDT': 'DOTUSD',
@@ -226,9 +238,14 @@ async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Opti
     try:
         client = _get_http_client(pool=5, name="mt5bridge")
         now_ms = int(time.time() * 1000)
+        tf_seconds = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
+                      "1h": 3600, "4h": 14400, "1d": 86400}.get(interval, 3600)
+        # Fenêtre = limit × durée d'une bougie (+10% de marge pour les trous
+        # de cotation) — avant on demandait limit×24h quel que soit le TF.
+        window_ms = int(limit * tf_seconds * 1100)
         r = await client.get(
             f"{url}/candles/{deriv_sym}",
-            params={"timeframe": interval, "start": now_ms - limit * 86_400_000, "end": now_ms},
+            params={"timeframe": interval, "start": now_ms - window_ms, "end": now_ms},
             headers=headers,
         )
         if r.status_code != 200:
