@@ -425,7 +425,7 @@ export class Mt5Connector implements ExchangeConnector {
     const res = await axios.get(`${this.bridgeUrl}/symbols`, {
       headers: this.headers, timeout: 30000,
     });
-    const names: string[] = res.data?.symbols ?? [];
+    const names: string[] = res?.data?.symbols ?? [];
     this._symbolsCache = { set: new Set(names), ts: Date.now() };
     return this._symbolsCache.set;
   }
