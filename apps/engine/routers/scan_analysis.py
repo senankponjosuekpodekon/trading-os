@@ -1508,7 +1508,6 @@ async def fetch_and_analyze(symbol: str, timeframe: str, htf_regime: Optional[di
     df = await fetch_klines_fallback(
         symbol,
         tf,
-        providers=["binance", "deriv", "yfinance", "twelvedata"],
         timeout=10.0,
     )
     if df is None or len(df) < 50:

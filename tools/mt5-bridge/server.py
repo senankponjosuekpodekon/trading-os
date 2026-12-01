@@ -461,6 +461,61 @@ def candles(symbol):
     return {"symbol": symbol, "timeframe": timeframe, "count": len(out), "candles": out}
 
 
+@app.post("/candles/batch")
+def candles_batch():
+    """Bougies OHLC multi-symboles — 1 requête HTTP pour N symboles.
+    Body JSON: {"symbols": [...], "timeframe": "1h", "start": <ms>?,
+    "end": <ms>?, "limit": 1000?}. Le lock MT5 est relâché entre chaque
+    symbole pour laisser passer les ordres. Réponse: {"results": {sym:
+    {"count", "candles"}}, "errors": {sym: code}} — cap 200 symboles."""
+    body = request.get_json(silent=True) or {}
+    symbols_req = body.get("symbols") or []
+    if not isinstance(symbols_req, list) or not symbols_req:
+        return jsonify({"error": "symbols_requis"}), 400
+    symbols_req = [str(s) for s in symbols_req][:200]
+    timeframe = body.get("timeframe", "1h")
+    tf_attr = _TF_MAP.get(timeframe)
+    if tf_attr is None:
+        return jsonify({"error": "timeframe_inconnu", "supported": list(_TF_MAP)}), 400
+    try:
+        start_ms = int(body.get("start") or 0)
+        end_ms = int(body.get("end") or 0)
+        limit = min(int(body.get("limit") or 1000), 1000)
+    except (TypeError, ValueError):
+        return jsonify({"error": "start/end/limit invalides"}), 400
+    from datetime import datetime, timezone
+    to_dt = datetime.fromtimestamp(end_ms / 1000, tz=timezone.utc) if end_ms else datetime.now(timezone.utc)
+    results, errors = {}, {}
+    for sym in symbols_req:
+        if ALLOWED and sym not in ALLOWED:
+            errors[sym] = "symbol_unavailable"
+            continue
+        try:
+            with _locked():
+                if start_ms:
+                    from_dt = datetime.fromtimestamp(start_ms / 1000, tz=timezone.utc)
+                    rates = mt5.copy_rates_range(sym, getattr(mt5, tf_attr), from_dt, to_dt)
+                else:
+                    rates = mt5.copy_rates_from(sym, getattr(mt5, tf_attr), to_dt, limit)
+                if rates is None:
+                    errors[sym] = "rates_unavailable"
+                    continue
+                results[sym] = {
+                    "count": len(rates[-limit:]),
+                    "candles": [
+                        {"timestamp": int(r["time"]), "open": float(r["open"]),
+                         "high": float(r["high"]), "low": float(r["low"]),
+                         "close": float(r["close"]), "tick_volume": int(r["tick_volume"])}
+                        for r in rates[-limit:]
+                    ],
+                }
+        except _Mt5Busy:
+            errors[sym] = "busy"
+        except Exception:
+            errors[sym] = "error"
+    return {"timeframe": timeframe, "results": results, "errors": errors}
+
+
 @app.get("/symbols")
 def symbols():
     """Liste les symboles réellement disponibles sur ce compte/terminal —
