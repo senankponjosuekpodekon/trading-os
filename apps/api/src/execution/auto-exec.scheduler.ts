@@ -46,7 +46,9 @@ export class AutoExecScheduler {
     private readonly mt5: Mt5Connector,
   ) {}
 
-  @Cron('*/2 * * * *')
+  // Toutes les 30s : un signal peut être fermé par le tracker en <2min
+  // (SL touché vite) — à 2min on ratait systématiquement les signaux à vie courte.
+  @Cron('*/30 * * * * *')
   async run() {
     if (!this.enabled) return;
 
@@ -116,6 +118,12 @@ export class AutoExecScheduler {
 
       const meta = (s.metadata ?? {}) as Record<string, any>;
       if (meta.tp_feasibility === 'LOW' || meta.sl_in_noise === true || meta.sentiment_pending === true) {
+        this.logger.debug(
+          `autoexec skip ${s.asset.symbol} : ` +
+          (meta.tp_feasibility === 'LOW' ? 'tp_feasibility LOW ' : '') +
+          (meta.sl_in_noise === true ? 'SL dans le bruit ' : '') +
+          (meta.sentiment_pending === true ? 'sentiment_pending' : ''),
+        );
         this.attempted.add(s.id);
         continue;
       }
@@ -127,6 +135,7 @@ export class AutoExecScheduler {
       try {
         mt5Symbol = await this.mt5.resolveSymbol(s.asset.symbol);
       } catch {
+        this.logger.debug(`autoexec skip ${s.asset.symbol} : symbole absent de Deriv`);
         this.attempted.add(s.id);
         continue;
       }
