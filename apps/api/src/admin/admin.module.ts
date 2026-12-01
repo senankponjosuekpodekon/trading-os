@@ -17,6 +17,7 @@ import { BinanceCandleRepository } from '../signals/binance-candle.repository';
 import { YahooCandleRepository } from '../signals/yahoo-candle.repository';
 import { TwelveDataCandleRepository } from '../signals/twelvedata-candle.repository';
 import { AlphaVantageCandleRepository } from '../signals/alphavantage-candle.repository';
+import { DerivCandleRepository } from '../signals/deriv-candle.repository';
 import { HybridCandleRepository } from '../signals/hybrid-candle.repository';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
@@ -27,7 +28,7 @@ import { SystemHealthModule } from '../system-health/system-health.module';
   controllers: [AdminUsersController, AdminOpsController, AdminLogsController, AssetConfigController],
   providers: [AssetConfigService, CronConfigService, MaintenanceService, FeatureFlagsService, Mt5ReadService, AutopilotReadService,
     LocalCandleRepository, EngineCandleRepository, BinanceCandleRepository, YahooCandleRepository,
-    TwelveDataCandleRepository, AlphaVantageCandleRepository, HybridCandleRepository, AutopilotMarksScheduler],
+    TwelveDataCandleRepository, AlphaVantageCandleRepository, DerivCandleRepository, HybridCandleRepository, AutopilotMarksScheduler],
   exports: [MaintenanceService],
 })
 export class AdminModule {}
