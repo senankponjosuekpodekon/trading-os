@@ -16,7 +16,11 @@ flock -n 9 || exit 0
 until xdpyinfo >/dev/null 2>&1; do sleep 2; done
 # Un timeout wineboot ne doit PAS tuer le script (set -e) : sur un boot
 # lent il retournait 124 -> exit -> jamais de terminal ni de bridge.
-WINEDLLOVERRIDES='mscoree,mshtml=' timeout 240s wineboot -u || true
+# Serveur : pas de menu-builder, pas de .NET/Gecko, pas de traces Wine —
+# économise plusieurs centaines de Mo de RAM et réduit le boot.
+export WINEDLLOVERRIDES='mscoree,mshtml=;winemenubuilder.exe=d'
+export WINEDEBUG='-all'
+timeout 240s wineboot -u || true
 timeout 90s wineserver -w || true
 PYDIR=/opt/mt5-dist/python
 
