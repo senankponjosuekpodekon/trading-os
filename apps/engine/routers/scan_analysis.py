@@ -52,8 +52,6 @@ from routers.symbol_mappings import (
     TF_MAP,
 )
 from routers.scan_fetchers import (
-    fetch_yfinance_klines,
-    fetch_binance_klines,
     fetch_klines_fallback,
 )
 
