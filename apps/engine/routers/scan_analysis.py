@@ -1526,9 +1526,10 @@ async def fetch_and_analyze(symbol: str, timeframe: str, htf_regime: Optional[di
         bias_regimes = {}
         for bias_tf in _BIAS_TF:
             try:
-                df_bias = await asyncio.wait_for(fetch_binance_klines(symbol, bias_tf, limit=100), timeout=3.0)
-                if df_bias is None:
-                    df_bias = await asyncio.wait_for(fetch_yfinance_klines(symbol, bias_tf, limit=100), timeout=5.0)
+                # Même chaîne de providers que le signal (PRICE_FEED_PROVIDERS) —
+                # le biais D1/W1 naît sur le même feed que le reste de l'analyse.
+                df_bias = await asyncio.wait_for(
+                    fetch_klines_fallback(symbol, bias_tf, limit=100), timeout=8.0)
                 if df_bias is not None and len(df_bias) >= 50:
                     bias_regimes[bias_tf] = await asyncio.to_thread(
                         detect_regime, df_bias["high"], df_bias["low"], df_bias["close"]

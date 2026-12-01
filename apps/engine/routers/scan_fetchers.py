@@ -273,6 +273,60 @@ async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Opti
         return None
 
 
+_MT5_TF_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
+                   "1h": 3600, "4h": 14400, "1d": 86400}
+
+
+async def prefetch_mt5_klines(symbols: list[str], interval: str, limit: int = 300) -> int:
+    """Pré-remplit _klines_cache via POST /candles/batch — 1 requête HTTP pour
+    N symboles. Les fetch_mt5_klines suivants tapent le cache. Retourne le
+    nombre de symboles pré-chargés. No-op si le provider mt5 n'est pas actif."""
+    if "mt5" not in _provider_order() or not os.environ.get("MT5_BRIDGE_TOKEN"):
+        return 0
+    try:
+        pairs = await asyncio.gather(*(_mt5_resolve(s) for s in symbols))
+    except Exception:
+        return 0
+    deriv_syms = [d for d in pairs if d]
+    if not deriv_syms:
+        return 0
+    url, headers = _mt5_bridge_env()
+    now_ms = int(time.time() * 1000)
+    tf_sec = _MT5_TF_SECONDS.get(interval, 3600)
+    try:
+        client = _get_http_client(pool=5, name="mt5bridge")
+        r = await client.post(
+            f"{url}/candles/batch",
+            json={"symbols": deriv_syms, "timeframe": interval,
+                  "start": now_ms - int(limit * tf_sec * 1100), "end": now_ms,
+                  "limit": limit},
+            headers=headers,
+            timeout=30.0,
+        )
+        if r.status_code != 200:
+            return 0
+        results = (r.json().get("results") or {})
+        loaded = 0
+        for dsym, payload in results.items():
+            rows = payload.get("candles") or []
+            if not rows:
+                continue
+            df = pd.DataFrame([
+                {"time": c["timestamp"], "open": float(c["open"]),
+                 "high": float(c["high"]), "low": float(c["low"]),
+                 "close": float(c["close"]), "volume": float(c.get("tick_volume", 0))}
+                for c in rows
+            ])
+            df.attrs["provider"] = "mt5"
+            _klines_cache[f"mt5:{dsym}:{interval}:{limit}"] = (time.monotonic(), df)
+            loaded += 1
+        logger.info("mt5_batch_prefetch", interval=interval, requested=len(deriv_syms), loaded=loaded)
+        return loaded
+    except Exception as exc:
+        logger.warning("mt5_batch_prefetch_error", error=str(exc))
+        return 0
+
+
 @rate_limit(max_concurrent=15, min_delay=0.05)
 async def fetch_deriv_klines(symbol: str, interval: str, limit: int = 300) -> Optional[pd.DataFrame]:
     """Fetch OHLCV from Deriv WebSocket — for synthetic indices.

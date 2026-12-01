@@ -17,7 +17,7 @@ from utils.asset_config import (
 from routers.brvm import analyze_brvm_symbols
 from routers.scan_strategies import _load_active_strategies
 from routers.scan_analysis import fetch_and_analyze
-from routers.scan_fetchers import fetch_klines_fallback
+from routers.scan_fetchers import fetch_klines_fallback, prefetch_mt5_klines
 from routers.scan_market_hours import _is_brvm_open, _is_nyse_open
 from routers.scan_persistence import _persist_scan, _try_ingest_signal, _scan_batch_flusher
 from routers.scan_symbols import (
@@ -171,6 +171,9 @@ async def warmup_fast():
         _BATCH_SIZE = 1  # Sequential to minimize CPU spikes
         for timeframe in _timeframes:
             all_syms = list(BINANCE_PRIORITY_SYMBOLS)
+            # Pré-fetch MT5 groupé (1 requête bridge pour N symboles) —
+            # remplit le cache, les fetches suivants sont quasi-gratuits.
+            await prefetch_mt5_klines(all_syms, timeframe)
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
@@ -223,6 +226,7 @@ async def warmup_medium():
         _BATCH_SIZE = 1  # Sequential to minimize CPU spikes
         for timeframe in _timeframes:
             all_syms = list(DERIV_SYMBOLS)
+            await prefetch_mt5_klines(all_syms, timeframe)
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
@@ -272,6 +276,7 @@ async def warmup_slow():
         _BATCH_SIZE = 1  # Sequential to minimize CPU spikes
         for timeframe in _timeframes:
             all_syms = list(FOREX_COMMODITY_SYMBOLS)
+            await prefetch_mt5_klines(all_syms, timeframe)
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
@@ -369,6 +374,7 @@ async def warmup_stocks():
         _BATCH_SIZE = 1  # Sequential to minimize CPU spikes
         for timeframe in _timeframes:
             all_syms = list(stocks)
+            await prefetch_mt5_klines(all_syms, timeframe)
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
