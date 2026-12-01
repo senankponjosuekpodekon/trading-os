@@ -6,6 +6,7 @@ import { BinanceCandleRepository } from './binance-candle.repository';
 import { YahooCandleRepository } from './yahoo-candle.repository';
 import { TwelveDataCandleRepository } from './twelvedata-candle.repository';
 import { AlphaVantageCandleRepository } from './alphavantage-candle.repository';
+import { DerivCandleRepository } from './deriv-candle.repository';
 
 const mockLocalRepo = {
   getSince: jest.fn(),
@@ -33,6 +34,10 @@ const mockAlphaVantageRepo = {
   getSince: jest.fn(),
 };
 
+const mockDerivRepo = {
+  getSince: jest.fn(),
+};
+
 describe('HybridCandleRepository', () => {
   let repository: HybridCandleRepository;
 
@@ -46,10 +51,12 @@ describe('HybridCandleRepository', () => {
         { provide: YahooCandleRepository, useValue: mockYahooRepo },
         { provide: TwelveDataCandleRepository, useValue: mockTwelveDataRepo },
         { provide: AlphaVantageCandleRepository, useValue: mockAlphaVantageRepo },
+        { provide: DerivCandleRepository, useValue: mockDerivRepo },
       ],
     }).compile();
 
     repository = module.get<HybridCandleRepository>(HybridCandleRepository);
+    mockDerivRepo.getSince.mockResolvedValue([]);
   });
 
   it('should be defined', () => {
