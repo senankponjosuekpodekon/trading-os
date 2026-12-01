@@ -167,7 +167,7 @@ export class SignalTrackerService {
 
     const direction: Direction = signal.signal === 'BUY' ? 'LONG' : 'SHORT';
     let entryAlreadyHit = signal.executionEvents.some((e) => e.type === 'ENTRY_HIT');
-    const currentSL = Number(signal.currentStopLoss ?? signal.stopLoss);
+    let currentSL = Number(signal.currentStopLoss ?? signal.stopLoss);
     const takeProfits = [signal.takeProfit1, signal.takeProfit2, signal.takeProfit3]
       .filter((v) => v != null)
       .map(Number);
@@ -230,6 +230,17 @@ export class SignalTrackerService {
         for (const touch of result.order) {
           const type = (touch === 'SL' ? 'SL_HIT' : `${touch}_HIT`) as 'SL_HIT' | 'TP1_HIT' | 'TP2_HIT' | 'TP3_HIT';
           const price = touch === 'SL' ? currentSL : takeProfits[Number(touch.replace('TP', '')) - 1];
+          // TP touché → sécuriser le reste : TP1 → SL à l'entrée,
+          // TP2 → SL à TP1, TP3 → SL à TP2 (jamais en recul).
+          if (touch !== 'SL') {
+            const tpIdx = Number(touch.replace('TP', '')) - 1;
+            const newSL = tpIdx === 0 ? entryBase : takeProfits[tpIdx - 1];
+            const improves = direction === 'LONG' ? newSL > currentSL : newSL < currentSL;
+            if (improves) {
+              currentSL = newSL;
+              await tx.signal.update({ where: { id: signalId }, data: { currentStopLoss: currentSL } });
+            }
+          }
           // Un doublon (même signal+type+candle) ne doit pas faire
           // rollback la transaction : sinon lastProcessedCandle n'avance
           // jamais et la bougie est re-traitée en boucle (spam d'erreurs).

@@ -174,11 +174,12 @@ async def warmup_fast():
             # Pré-fetch MT5 groupé (1 requête bridge pour N symboles) —
             # remplit le cache, les fetches suivants sont quasi-gratuits.
             await prefetch_mt5_klines(all_syms, timeframe)
+            _strats = strategies or [None]
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
-                    _scan_one(sym, timeframe, None)
-                    for sym in batch
+                    _scan_one(sym, timeframe, strat)
+                    for sym in batch for strat in _strats
                 ]
                 await asyncio.gather(*tasks, return_exceptions=True)
             logger.info("warmup_fast_done", timeframe=timeframe,
@@ -227,11 +228,12 @@ async def warmup_medium():
         for timeframe in _timeframes:
             all_syms = list(DERIV_SYMBOLS)
             await prefetch_mt5_klines(all_syms, timeframe)
+            _strats = strategies or [None]
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
-                    _scan_one(sym, timeframe, None)
-                    for sym in batch
+                    _scan_one(sym, timeframe, strat)
+                    for sym in batch for strat in _strats
                 ]
                 await asyncio.gather(*tasks, return_exceptions=True)
             logger.info("warmup_medium_done", timeframe=timeframe, symbols=len(DERIV_SYMBOLS))
@@ -277,11 +279,12 @@ async def warmup_slow():
         for timeframe in _timeframes:
             all_syms = list(FOREX_COMMODITY_SYMBOLS)
             await prefetch_mt5_klines(all_syms, timeframe)
+            _strats = strategies or [None]
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
-                    _scan_one(sym, timeframe, None)
-                    for sym in batch
+                    _scan_one(sym, timeframe, strat)
+                    for sym in batch for strat in _strats
                 ]
                 await asyncio.gather(*tasks, return_exceptions=True)
             logger.info("warmup_slow_done", timeframe=timeframe, symbols=len(FOREX_COMMODITY_SYMBOLS))
@@ -375,11 +378,12 @@ async def warmup_stocks():
         for timeframe in _timeframes:
             all_syms = list(stocks)
             await prefetch_mt5_klines(all_syms, timeframe)
+            _strats = strategies or [None]
             for i in range(0, len(all_syms), _BATCH_SIZE):
                 batch = all_syms[i:i + _BATCH_SIZE]
                 tasks = [
-                    _scan_one(sym, timeframe, None)
-                    for sym in batch
+                    _scan_one(sym, timeframe, strat)
+                    for sym in batch for strat in _strats
                 ]
                 await asyncio.gather(*tasks, return_exceptions=True)
             logger.info("warmup_stocks_done", timeframe=timeframe,
