@@ -33,7 +33,7 @@ export class Mt5Connector implements ExchangeConnector {
   }
 
   async placeOrder(_login: string, _password: string, params: OrderParams): Promise<OrderResult> {
-    const symbol = this.mapSymbol(params.symbol);
+    const symbol = await this.resolveSymbol(params.symbol);
 
     if (params.type !== 'MARKET') {
       // Le bridge fait du TRADE_ACTION_DEAL (marché). Ordres LIMIT/STOP
@@ -217,7 +217,7 @@ export class Mt5Connector implements ExchangeConnector {
    */
   async getTickerPrice(_login: string, _password: string, appSymbol: string): Promise<number | null> {
     const res = await axios.get(
-      `${this.bridgeUrl}/quote/${encodeURIComponent(this.mapSymbol(appSymbol))}`,
+      `${this.bridgeUrl}/quote/${encodeURIComponent(await this.resolveSymbol(appSymbol))}`,
       { headers: this.headers, timeout: 15000 },
     ).catch(() => null);
     const d = (res as any)?.data;
@@ -235,7 +235,7 @@ export class Mt5Connector implements ExchangeConnector {
 
   async closeSymbol(appSymbol: string): Promise<{ closed: any[]; errors: any[] }> {
     const res = await axios.post(`${this.bridgeUrl}/close`, {
-      symbol: this.mapSymbol(appSymbol), magic: 20261118,
+      symbol: await this.resolveSymbol(appSymbol), magic: 20261118,
     }, { headers: this.headers, timeout: 20000 })
       .catch(err => { this._rethrow(err, 'close'); });
     return (res as any).data;
@@ -253,7 +253,7 @@ export class Mt5Connector implements ExchangeConnector {
       throw new BadRequestException('MT5: sl ou tp requis pour modify.');
     }
     const res = await axios.post(`${this.bridgeUrl}/modify`, {
-      symbol: this.mapSymbol(appSymbol), magic: 20261118,
+      symbol: await this.resolveSymbol(appSymbol), magic: 20261118,
       ...(sl != null && { sl }), ...(tp != null && { tp }),
     }, { headers: this.headers, timeout: 20000 })
       .catch(err => { this._rethrow(err, 'modify'); });
@@ -325,8 +325,8 @@ export class Mt5Connector implements ExchangeConnector {
       'NZD/JPY': 'NZDJPY',
       'XAU/USD': 'XAUUSD',
       'XAG/USD': 'XAGUSD',
-      'WTI/USD': 'WTIUSD',
-      'BRENT/USD': 'BRENTUSD',
+      'WTI/USD': 'US Oil',
+      'BRENT/USD': 'UK Brent Oil',
       'SPX500': 'SPX500',
       'NAS100': 'US Tech 100',
       'US30': 'US30',
@@ -370,6 +370,17 @@ export class Mt5Connector implements ExchangeConnector {
       'FRA40': 'France 40',
       'JPN225': 'Japan 225',
       'JP225': 'JP225',
+      // Energies & soft commodities Deriv
+      'WTI': 'US Oil',
+      'BRENT': 'UK Brent Oil',
+      'NGAS/USD': 'NGAS',
+      'NGAS': 'NGAS',
+      'COFFEE/USD': 'CoffeeArab',
+      'COCOA/USD': 'Cocoa',
+      'SUGAR/USD': 'Sugar',
+      'COTTON/USD': 'Cotton',
+      'WHEAT/USD': 'Wheat',
+      'CORN/USD': 'Corn',
     };
 
     const mapped = mapping[symbol];
@@ -382,5 +393,39 @@ export class Mt5Connector implements ExchangeConnector {
       );
     }
     return mapped;
+  }
+
+  // Résolution complète : map statique → suffixe boursier Deriv
+  // (.OQ Nasdaq / .N NYSE / .US ETF) vérifié contre /symbols du bridge.
+  // Cache 24h — le compte ne change pas d'univers toutes les minutes.
+  private _symbolsCache: { set: Set<string>; ts: number } | null = null;
+
+  private async _derivSymbols(): Promise<Set<string>> {
+    if (this._symbolsCache && Date.now() - this._symbolsCache.ts < 86_400_000) {
+      return this._symbolsCache.set;
+    }
+    const res = await axios.get(`${this.bridgeUrl}/symbols`, {
+      headers: this.headers, timeout: 30000,
+    });
+    const names: string[] = res.data?.symbols ?? [];
+    this._symbolsCache = { set: new Set(names), ts: Date.now() };
+    return this._symbolsCache.set;
+  }
+
+  async resolveSymbol(appSymbol: string): Promise<string> {
+    try {
+      return this.mapSymbol(appSymbol);
+    } catch {
+      // fallthrough → résolution dynamique
+    }
+    const base = appSymbol.split('/')[0].toUpperCase();
+    const deriv = await this._derivSymbols();
+    for (const suffix of ['.OQ', '.N', '.US', '']) {
+      const candidate = base + suffix;
+      if (deriv.has(candidate)) return candidate;
+    }
+    throw new BadRequestException(
+      `MT5: symbole "${appSymbol}" absent du compte Deriv (${deriv.size} symboles sondés).`,
+    );
   }
 }

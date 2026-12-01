@@ -14,8 +14,10 @@ mkdir -p "$HOME/.local/state"
 exec 9>"$HOME/.local/state/mt5-sandbox.lock"
 flock -n 9 || exit 0
 until xdpyinfo >/dev/null 2>&1; do sleep 2; done
-WINEDLLOVERRIDES='mscoree,mshtml=' timeout 180s wineboot -u
-timeout 60s wineserver -w
+# Un timeout wineboot ne doit PAS tuer le script (set -e) : sur un boot
+# lent il retournait 124 -> exit -> jamais de terminal ni de bridge.
+WINEDLLOVERRIDES='mscoree,mshtml=' timeout 240s wineboot -u || true
+timeout 90s wineserver -w || true
 PYDIR=/opt/mt5-dist/python
 
 TERMINAL="$WINEPREFIX/drive_c/Program Files/MetaTrader 5/terminal64.exe"

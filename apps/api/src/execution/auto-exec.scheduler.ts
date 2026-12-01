@@ -121,7 +121,15 @@ export class AutoExecScheduler {
       }
 
       // Symbole déjà ouvert sur le compte broker → skip.
-      const mt5Symbol = this.mt5.mapSymbol(s.asset.symbol);
+      // Résolution complète (actions .OQ/.N, énergies, etc.) — un symbole
+      // absent de Deriv ne doit pas faire échouer le run.
+      let mt5Symbol: string;
+      try {
+        mt5Symbol = await this.mt5.resolveSymbol(s.asset.symbol);
+      } catch {
+        this.attempted.add(s.id);
+        continue;
+      }
       if (openSymbols.has(mt5Symbol)) {
         this.attempted.add(s.id);
         continue;

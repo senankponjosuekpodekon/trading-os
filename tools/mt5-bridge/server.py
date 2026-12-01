@@ -416,6 +416,21 @@ def activity():
     return _broker_read("activity")
 
 
+@app.get("/symbols")
+def symbols():
+    """Liste les symboles réellement disponibles sur ce compte/terminal —
+    source de vérité pour l'univers exécutable (groupé par prefixe)."""
+    try:
+        with _locked():
+            all_syms = mt5.symbols_get()
+            if all_syms is None:
+                return jsonify({"error": "symbols_unavailable"}), 503
+            names = [s.name for s in all_syms]
+    except _Mt5Busy:
+        return _busy()
+    return {"count": len(names), "symbols": sorted(names)}
+
+
 @app.get("/contract/<symbol>")
 def contract(symbol):
     """Spécifications broker : nécessaire à la conversion unités → lots
