@@ -141,7 +141,13 @@ export class SignalTrackerService {
       ? new Date(signal.expiresAt.getTime() + this._timeframeMs(signal.timeframe))
       : undefined;
     const priceSource = (signal.metadata as any)?.price_source ?? undefined;
-    const newCandles = (await this.candles.getSince(signal.asset.symbol, signal.timeframe, since, until, priceSource)) as RepoCandle[];
+    const fetched = (await this.candles.getSince(signal.asset.symbol, signal.timeframe, since, until, priceSource)) as RepoCandle[];
+    // Certains providers (Yahoo) alignent les bougies sur des bornes pleines
+    // et renvoient des bougies dont l'open PRÉCÈDE la création du signal —
+    // leur high/low contient du passé pré-signal et fermait le signal à tort
+    // (ex: SL_HIT sur une bougie de 12:00 pour un signal créé à 15:44).
+    const createdMs = signal.createdAt.getTime();
+    const newCandles = fetched.filter((c) => c.openTime >= createdMs);
     if (newCandles.length === 0) {
       // Aucune bougie disponible mais signal expiré → clôturer quand même
       // sinon il reste PENDING/ACTIVE indéfiniment et bloque la dédup scan.
