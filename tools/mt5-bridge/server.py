@@ -416,6 +416,51 @@ def activity():
     return _broker_read("activity")
 
 
+_TF_MAP = {
+    "1m": "TIMEFRAME_M1", "5m": "TIMEFRAME_M5", "15m": "TIMEFRAME_M15",
+    "30m": "TIMEFRAME_M30", "1h": "TIMEFRAME_H1",
+    "4h": "TIMEFRAME_H4", "1d": "TIMEFRAME_D1",
+}
+
+
+@app.get("/candles/<symbol>")
+def candles(symbol):
+    """Bougies OHLC réelles du broker — source de prix la plus fidèle pour
+    les instruments tradés ici (même feed que l'exécution).
+    ?timeframe=1h&start=<ms_epoch>&end=<ms_epoch> — cap 1000 bougies."""
+    if ALLOWED and symbol not in ALLOWED:
+        return jsonify({"error": "symbol_unavailable"}), 404
+    timeframe = request.args.get("timeframe", "1h")
+    tf_attr = _TF_MAP.get(timeframe)
+    if tf_attr is None:
+        return jsonify({"error": "timeframe_inconnu", "supported": list(_TF_MAP)}), 400
+    try:
+        start_ms = int(request.args.get("start", "0"))
+        end_ms = int(request.args.get("end", "0"))
+    except ValueError:
+        return jsonify({"error": "start/end invalides"}), 400
+    from datetime import datetime, timezone
+    to_dt = datetime.fromtimestamp(end_ms / 1000, tz=timezone.utc) if end_ms else datetime.now(timezone.utc)
+    try:
+        with _locked():
+            if start_ms:
+                from_dt = datetime.fromtimestamp(start_ms / 1000, tz=timezone.utc)
+                rates = mt5.copy_rates_range(symbol, getattr(mt5, tf_attr), from_dt, to_dt)
+            else:
+                rates = mt5.copy_rates_from(symbol, getattr(mt5, tf_attr), to_dt, 1000)
+            if rates is None:
+                return jsonify({"error": "rates_unavailable"}), 503
+            out = [
+                {"timestamp": int(r["time"]), "open": float(r["open"]),
+                 "high": float(r["high"]), "low": float(r["low"]),
+                 "close": float(r["close"]), "tick_volume": int(r["tick_volume"])}
+                for r in rates[-1000:]
+            ]
+    except _Mt5Busy:
+        return _busy()
+    return {"symbol": symbol, "timeframe": timeframe, "count": len(out), "candles": out}
+
+
 @app.get("/symbols")
 def symbols():
     """Liste les symboles réellement disponibles sur ce compte/terminal —

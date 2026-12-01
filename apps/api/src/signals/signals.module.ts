@@ -13,6 +13,7 @@ import { BinanceCandleRepository } from './binance-candle.repository';
 import { YahooCandleRepository } from './yahoo-candle.repository';
 import { TwelveDataCandleRepository } from './twelvedata-candle.repository';
 import { AlphaVantageCandleRepository } from './alphavantage-candle.repository';
+import { DerivCandleRepository } from './deriv-candle.repository';
 import { HybridCandleRepository } from './hybrid-candle.repository';
 import { MaintenanceService } from '../admin/maintenance.service';
 import { FeatureFlagsService } from '../common/services/feature-flags.service';
@@ -49,6 +50,7 @@ import { CronConfigModule } from '../admin/cron-config.module';
     YahooCandleRepository,
     TwelveDataCandleRepository,
     AlphaVantageCandleRepository,
+    DerivCandleRepository,
     { provide: 'CandleRepository', useClass: HybridCandleRepository },
     SignalPredictorService,
     PatternPredictorService,

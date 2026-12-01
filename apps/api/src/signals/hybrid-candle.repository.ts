@@ -6,6 +6,7 @@ import { BinanceCandleRepository } from './binance-candle.repository';
 import { YahooCandleRepository } from './yahoo-candle.repository';
 import { TwelveDataCandleRepository } from './twelvedata-candle.repository';
 import { AlphaVantageCandleRepository } from './alphavantage-candle.repository';
+import { DerivCandleRepository } from './deriv-candle.repository';
 
 const CRYPTO_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'AVAX', 'LINK', 'DOT', 'MATIC', 'NEAR'];
 
@@ -38,6 +39,7 @@ export class HybridCandleRepository extends CandleRepository {
     private yahooRepo: YahooCandleRepository,
     private twelveDataRepo: TwelveDataCandleRepository,
     private alphaVantageRepo: AlphaVantageCandleRepository,
+    private derivRepo: DerivCandleRepository,
   ) {
     super();
   }
@@ -114,6 +116,12 @@ export class HybridCandleRepository extends CandleRepository {
     if (isCrypto(symbol)) {
       return (await this.tryRepo('Binance', this.binanceRepo, symbol, timeframe, since, until)) ?? [];
     }
+
+    // Non-crypto : Deriv MT5 en premier — c'est le feed du broker lui-même,
+    // le plus fidèle pour les instruments qu'on exécute (SL/TP évalués
+    // sur le même prix que l'ordre). Vide si le symbole n'est pas sur Deriv.
+    const deriv = await this.tryRepo('DerivMT5', this.derivRepo, symbol, timeframe, since, until);
+    if (deriv) return deriv;
 
     // Non-crypto: Twelve Data, puis Alpha Vantage (XAG/USD), puis Yahoo
     const twelveData = await this.tryRepo('TwelveData', this.twelveDataRepo, symbol, timeframe, since, until);
