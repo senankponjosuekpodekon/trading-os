@@ -15,6 +15,7 @@ services:
     image: trading-os-engine:latest
     container_name: trading-os-engine-prod
     restart: unless-stopped
+    mem_limit: 1500m
     logging:
       driver: json-file
       options:
@@ -53,6 +54,7 @@ services:
     image: trading-os-api:latest
     container_name: trading-os-api-prod
     restart: unless-stopped
+    mem_limit: 1200m
     logging:
       driver: json-file
       options:
@@ -100,6 +102,7 @@ services:
     image: trading-os-web:latest
     container_name: trading-os-web-prod
     restart: unless-stopped
+    mem_limit: 768m
     logging:
       driver: json-file
       options:
