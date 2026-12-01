@@ -112,8 +112,14 @@ export class HybridCandleRepository extends CandleRepository {
       }
     }
 
-    // 4. Fallback sur le bon provider selon le marché
+    // 4. Fallback sur le bon provider selon le marché.
+    // Crypto : les signaux s'exécutent sur Deriv MT5 → Deriv en premier
+    // (BTCUSD/ETHUSD…) pour que SL/TP soient évalués sur le prix broker
+    // (Binance spot ≠ Deriv CFD de ~0.05%, suffisant pour fausser un SL).
+    // Binance reste le fallback pour les cryptos absentes de Deriv.
     if (isCrypto(symbol)) {
+      const derivCrypto = await this.tryRepo('DerivMT5', this.derivRepo, symbol, timeframe, since, until);
+      if (derivCrypto) return derivCrypto;
       return (await this.tryRepo('Binance', this.binanceRepo, symbol, timeframe, since, until)) ?? [];
     }
 

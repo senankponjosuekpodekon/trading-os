@@ -31,6 +31,14 @@ export class DerivCandleRepository extends CandleRepository {
     'BOOM1000': 'Boom 1000 Index', 'BOOM500': 'Boom 500 Index',
     'CRASH1000': 'Crash 1000 Index', 'CRASH500': 'Crash 500 Index',
     'JUMP75': 'Jump 75 Index',
+    // Crypto Deriv (sans slash)
+    'BTC/USDT': 'BTCUSD', 'ETH/USDT': 'ETHUSD', 'SOL/USDT': 'SOLUSD',
+    'XRP/USDT': 'XRPUSD', 'ADA/USDT': 'ADAUSD', 'BNB/USDT': 'BNBUSD',
+    'LTC/USDT': 'LTCUSD', 'DOT/USDT': 'DOTUSD',
+    'BTC/USD': 'BTCUSD', 'ETH/USD': 'ETHUSD', 'SOL/USD': 'SOLUSD',
+    'XRP/USD': 'XRPUSD', 'ADA/USD': 'ADAUSD', 'BNB/USD': 'BNBUSD',
+    'LTC/USD': 'LTCUSD', 'DOT/USD': 'DOTUSD',
+    'BCH/USDT': 'BCHUSD', 'BCH/USD': 'BCHUSD',
   };
 
   constructor(private config: ConfigService) {
