@@ -238,8 +238,7 @@ async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Opti
     try:
         client = _get_http_client(pool=5, name="mt5bridge")
         now_ms = int(time.time() * 1000)
-        tf_seconds = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
-                      "1h": 3600, "4h": 14400, "1d": 86400}.get(interval, 3600)
+        tf_seconds = _MT5_TF_SECONDS.get(interval, 3600)
         # Fenêtre = limit × durée d'une bougie (+10% de marge pour les trous
         # de cotation) — avant on demandait limit×24h quel que soit le TF.
         window_ms = int(limit * tf_seconds * 1100)
