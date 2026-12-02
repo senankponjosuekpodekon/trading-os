@@ -173,6 +173,84 @@ def is_gold_symbol(symbol: str) -> bool:
     return s in ("XAUUSD", "XAU/USD", "PAXGUSDT", "PAXG/USDT", "XAUUSDT") or "XAU" in s
 
 
+def _daily_bars(df):
+    """Resample n'importe quel TF en barres journalières (OHLC UTC).
+    df doit avoir colonnes time/open/high/low/close."""
+    import numpy as np
+    import pandas as pd
+
+    t = df["time"]
+    if np.issubdtype(t.dtype, np.number):
+        v = float(t.iloc[0])
+        unit = "ns" if v > 1e17 else "us" if v > 1e14 else "ms" if v > 1e11 else "s"
+        dt = pd.to_datetime(t, unit=unit, utc=True)
+    else:
+        dt = pd.to_datetime(t, utc=True)
+    d = df.copy()
+    d["d"] = dt.dt.floor("D")
+    return d.groupby("d").agg(
+        open=("open", "first"), high=("high", "max"),
+        low=("low", "min"), close=("close", "last"),
+    )
+
+
+def gold_breakout_setup(df, quiet_days: int = 39, sma_short: int = 5, sma_long: int = 50) -> dict:
+    """
+    Opening-Range-Breakout adapté au gold (méthode RelaxedTrader) :
+      1. Jour calme    : range du jour < moyenne des ~39 ranges précédents
+      2. Tendance légère : close daily > SMA(5)
+      3. Filtre long   : close daily > SMA(50) — le filtre ~100j des
+         sources, ramené à 50j pour rester dans la fenêtre de fetch
+      4. Déclencheur   : close du jour > close de la veille (le prix
+         "prouve" le mouvement, équivalent du buy-stop rempli)
+    Retourne {detected, direction, details, reasons}. Long-only :
+    l'edge mesuré est haussier ; les shorts or restent pénalisés par
+    le safe-haven bonus.
+    """
+    res = {"detected": False, "direction": None, "details": {}, "reasons": []}
+    if df is None or len(df) < 10:
+        return res
+    try:
+        d = _daily_bars(df)
+    except Exception:
+        return res
+    if len(d) < quiet_days + 2:
+        return res
+
+    rng = d["high"] - d["low"]
+    closes = d["close"]
+    last_range = float(rng.iloc[-1])
+    avg_range = float(rng.iloc[-(quiet_days + 1):-1].mean())
+    quiet = last_range < avg_range
+    c_last = float(closes.iloc[-1])
+    c_prev = float(closes.iloc[-2])
+    sma_s = float(closes.rolling(sma_short).mean().iloc[-1])
+    sma_l = float(closes.rolling(sma_long).mean().iloc[-1])
+
+    details = {
+        "quiet_day": quiet, "last_range": round(last_range, 2),
+        "avg_range": round(avg_range, 2),
+        "close": round(c_last, 2),
+        f"sma{sma_short}": round(sma_s, 2), f"sma{sma_long}": round(sma_l, 2),
+    }
+    res["details"] = details
+
+    if not quiet:
+        return res
+    if not (c_last > sma_s and c_last > sma_l):
+        return res
+    if c_last <= c_prev:
+        return res
+
+    res["detected"] = True
+    res["direction"] = "BUY"
+    res["reasons"] = [
+        f"Gold Breakout : jour calme (range {last_range:.1f} < moy {avg_range:.1f}) → expansion",
+        f"Filtre tendance : close {c_last:.2f} > SMA{sma_short} {sma_s:.2f} et > SMA{sma_long} {sma_l:.2f}",
+    ]
+    return res
+
+
 def gold_specialist_bonus(
     signal: str,
     score: int,

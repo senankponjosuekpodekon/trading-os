@@ -15,7 +15,7 @@ from patterns.confluence import score_pattern_confluence
 from routers.regime import detect_regime, regime_bonus, regime_filter
 from routers.smc import analyze_smc, smc_bonus
 from routers.forex_context import get_dxy_momentum
-from routers.gold_specialist import is_gold_symbol, gold_specialist_bonus, gold_atr_adjustment, get_session_info as gold_session_info
+from routers.gold_specialist import is_gold_symbol, gold_specialist_bonus, gold_atr_adjustment, get_session_info as gold_session_info, gold_breakout_setup
 from routers.news_filter import should_suspend_signal
 from routers.strategy_eval import parse_rules, evaluate_strategy, derive_profile_suitability
 from routers.onchain import onchain_context, onchain_bonus
@@ -796,6 +796,7 @@ def analyze_candles(
     tps = None
     success_probability = None
     expected_move = None
+    _gold_breakout = False
 
     if strategy:
         rules = parse_rules(strategy.get("rules", {}))
@@ -913,6 +914,15 @@ def analyze_candles(
             if _gold_bonus:
                 score += _gold_bonus
                 reasons.extend(_gold_reasons)
+                confidence = min(abs(score), 95) if signal != "NEUTRAL" else 0
+
+            # Gold Breakout (ORB adapté) : compression daily + filtre SMA —
+            # confluence forte, booste le score quel que soit la stratégie.
+            _gb = gold_breakout_setup(df)
+            if _gb["detected"]:
+                score += 20
+                reasons.extend(_gb["reasons"])
+                _gold_breakout = True
                 confidence = min(abs(score), 95) if signal != "NEUTRAL" else 0
 
             # Gold-adapted ATR multipliers for SL/TP
@@ -1403,6 +1413,7 @@ def analyze_candles(
         "signal":       signal,
         "confidence":   confidence,
         "session_gated": _session_gated,
+        "gold_breakout": _gold_breakout,
         "_confidence_before_sentiment": confidence,  # snapshot avant enrichissement sentiment
         "entry_price":  entry,
         # Feed qui a fourni les bougies du scan — nécessaire car la

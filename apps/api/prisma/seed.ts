@@ -534,6 +534,58 @@ async function main() {
     },
   });
 
+  // ── Phase F — Gold Breakout (ORB adapté RelaxedTrader) ──
+  const goldBreakoutRules = {
+    ema_fast: 5,
+    ema_slow: 20,
+    ema_trend: 50,
+    rsi_period: 14,
+    rsi_oversold: 35,
+    rsi_overbought: 70,
+    rsi_bullish_zone: 50,
+    rsi_bearish_zone: 50,
+    min_confidence: 55,
+    min_dps: 55,
+    volume_spike_min: 1.0,
+    use_price_action: true,
+    use_sr_zones: true,
+    use_smc: true,
+    use_patterns: false,
+    atr_min_pct: 0.3,
+    timeframes: ['4h', '1d'],
+    analysis_timeframe: '4h',
+    entry_timeframe: '4h',
+    trigger: 'BREAKOUT',
+    markets: ['COMMODITIES'],
+    profiles: ['SWING', 'DAY'],
+    entry_rules: {
+      ema_fast_above_slow: true,
+      adx_min: 15,
+    },
+    filters: {
+      regime: ['TRENDING_BULL', 'RANGING', 'VOLATILE'],
+    },
+    exit_rules: {
+      sl_atr: 2.0,
+      tp1_atr: 2.5,
+      tp2_atr: 4.0,
+    },
+    notes: 'Compression (range jour < moy 39j) + filtre SMA long évalués côté engine (gold_breakout_setup). Long-only edge.',
+  };
+
+  await prisma.strategy.upsert({
+    where: { name: 'Gold Breakout ORB' },
+    update: { rules: goldBreakoutRules, analysisTimeframe: '4h', entryTimeframe: '4h', isActive: true },
+    create: {
+      name: 'Gold Breakout ORB',
+      description: 'Breakout post-compression sur XAU/USD (jour calme < range moyen 39j + close > SMA5/SMA50). Adapté de RelaxedTrader ORB. Long-only, sorties ATR.',
+      rules: goldBreakoutRules,
+      analysisTimeframe: '4h',
+      entryTimeframe: '4h',
+      isActive: true,
+    },
+  });
+
   // Post-seed assertion: verify all strategies have markets
   const allStrategies = await prisma.strategy.findMany({ select: { name: true, rules: true } });
   for (const s of allStrategies) {
