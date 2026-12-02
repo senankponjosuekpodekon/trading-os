@@ -1113,11 +1113,13 @@ def analyze_candles(
     # liquidité (07h–21h UTC ≈ Londres→NY). Hors session, les objectifs
     # sont rarement atteints avant expiration — pénalité de confiance,
     # neutralisation sous 40 (même logique que le caution filter).
+    _session_gated = False
     if signal != "NEUTRAL" and asset_type in ("COMMODITY", "US_STOCK", "BRVM"):
         import time as _time
         _h = _time.gmtime().tm_hour
         if _h < 7 or _h >= 21:
             confidence = max(0, int(confidence * 0.8))
+            _session_gated = True
             reasons.append("Hors fenêtre de liquidité (07h–21h UTC) — confiance −20%")
             if confidence < 40:
                 signal = "NEUTRAL"
@@ -1400,6 +1402,7 @@ def analyze_candles(
         "asset_type":   asset_type,
         "signal":       signal,
         "confidence":   confidence,
+        "session_gated": _session_gated,
         "_confidence_before_sentiment": confidence,  # snapshot avant enrichissement sentiment
         "entry_price":  entry,
         # Feed qui a fourni les bougies du scan — nécessaire car la

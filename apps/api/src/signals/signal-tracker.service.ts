@@ -1,6 +1,6 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, PrismaSystemService } from '../prisma/prisma.service';
 import { SignalExecutionService } from './signal-execution.service';
 import { CandleRepository, Candle as RepoCandle } from './candle.repository';
 import { resolveIntrabarOrder, Candle, Direction, PriceLevels, TouchType } from './intrabar-resolution';
@@ -9,6 +9,7 @@ import { SignalExecutionStatus as PrismaSignalExecutionStatus } from '@prisma/cl
 import { FeatureStoreService } from './feature-store.service';
 import { AutoTraderService } from './auto-trader.service';
 import { EngineHttpService } from '../engine/engine-http.service';
+import { Mt5Connector } from '../execution/mt5.connector';
 
 const DEFAULT_PARTIAL_EXIT_PCT = 33.3;
 // Zone d'entrée : le prix manque l'entrée de 0.37% en médiane (47% < 0.3%)
@@ -46,6 +47,8 @@ export class SignalTrackerService {
     private readonly featureStore: FeatureStoreService,
     private readonly autoTrader: AutoTraderService,
     private readonly engineHttp: EngineHttpService,
+    private readonly prismaSystem: PrismaSystemService,
+    private readonly mt5: Mt5Connector,
   ) {}
 
   // Notifie la Market Memory engine de l'outcome — fire-and-forget,
@@ -190,6 +193,7 @@ export class SignalTrackerService {
       const raw = newCandles[ci];
       const candle: Candle = { openTime: raw.openTime, open: raw.open, high: raw.high, low: raw.low, close: raw.close };
       const atrNow = tpTouched ? this._atrAbs(newCandles, ci) : null;
+      let slImproved = false;
 
       // Pré-fetch AVANT la transaction : un fetch externe dans une tx
       // ouverte retient les locks Postgres inutilement. lowerTf n'est
@@ -247,6 +251,7 @@ export class SignalTrackerService {
             const improves = direction === 'LONG' ? newSL > currentSL : newSL < currentSL;
             if (improves) {
               currentSL = newSL;
+              slImproved = true;
               await tx.signal.update({ where: { id: signalId }, data: { currentStopLoss: currentSL } });
             }
           }
@@ -277,12 +282,18 @@ export class SignalTrackerService {
           const improves = direction === 'LONG' ? trail > currentSL : trail < currentSL;
           if (improves) {
             currentSL = trail;
+            slImproved = true;
             await tx.signal.update({ where: { id: signalId }, data: { currentStopLoss: currentSL } });
           }
         }
 
         await tx.signal.update({ where: { id: signalId }, data: { lastProcessedCandle: new Date(candle.openTime) } });
       });
+
+      // Propager le SL amélioré chez le broker SI une position live est
+      // liée à ce signal — sinon le trailing ne protège que la théorie.
+      // Hors transaction : l'appel bridge ne doit pas retenir les locks.
+      if (slImproved) await this._propagateBrokerSL(signal, currentSL);
     }
 
     // AutoPilot : portfolio PAPER piloté par les events réels (best-effort)
@@ -298,6 +309,23 @@ export class SignalTrackerService {
       '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '1d': 86_400_000,
     };
     return map[tf ?? ''] ?? 3_600_000;
+  }
+
+  // Pousse le SL amélioré chez Deriv uniquement si une position LIVE
+  // existe pour ce signal — best-effort : un échec bridge n'invalide
+  // pas l'état interne (le stop reste correct côté tracking).
+  private async _propagateBrokerSL(signal: any, sl: number): Promise<void> {
+    try {
+      const livePos = await this.prismaSystem.position.findFirst({
+        where: { signalId: signal.id, status: 'OPEN', portfolio: { type: 'LIVE' } },
+        select: { id: true },
+      });
+      if (!livePos) return;
+      await this.mt5.modifyStops(signal.asset.symbol, sl);
+      this.logger.log(`Broker SL propagé : ${signal.asset.symbol} → ${sl}`);
+    } catch (e: any) {
+      this.logger.warn(`Propagation SL broker échouée ${signal.asset?.symbol}: ${e?.message?.slice(0, 120)}`);
+    }
   }
 
   // ATR absolu (unités prix) sur les ≤14 bougies se terminant à endIdx —

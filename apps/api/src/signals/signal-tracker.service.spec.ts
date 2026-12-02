@@ -2,7 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SignalTrackerService } from './signal-tracker.service';
 import { SignalExecutionService } from './signal-execution.service';
 import { CandleRepository } from './candle.repository';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, PrismaSystemService } from '../prisma/prisma.service';
+import { Mt5Connector } from '../execution/mt5.connector';
 import { FeatureStoreService } from './feature-store.service';
 import { AutoTraderService } from './auto-trader.service';
 import { EngineHttpService } from '../engine/engine-http.service';
@@ -46,6 +47,8 @@ describe('SignalTrackerService', () => {
         { provide: FeatureStoreService, useValue: { attachOutcome: jest.fn() } },
         { provide: AutoTraderService, useValue: { processPendingEvents: jest.fn() } },
         { provide: EngineHttpService, useValue: { post: jest.fn().mockResolvedValue({}) } },
+        { provide: PrismaSystemService, useValue: { position: { findFirst: jest.fn().mockResolvedValue(null) } } },
+        { provide: Mt5Connector, useValue: { modifyStops: jest.fn() } },
       ],
     }).compile();
 

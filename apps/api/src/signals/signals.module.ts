@@ -32,6 +32,7 @@ import { ExpectedMoveModule } from '../expected-move/expected-move.module';
 import { AuthModule } from '../auth/auth.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CronConfigModule } from '../admin/cron-config.module';
+import { Mt5Connector } from '../execution/mt5.connector';
 
 @Module({
   imports: [HttpModule, AuthModule, EngineHttpModule, NotificationsModule, MarketDataModule, BillingModule, SystemHealthModule, ExpectedMoveModule, PrismaModule, CronConfigModule],
@@ -59,6 +60,7 @@ import { CronConfigModule } from '../admin/cron-config.module';
     MaintenanceService,
     FeatureFlagsService,
     AutoTraderService,
+    Mt5Connector,
   ],
   exports: [SignalsService, SignalOutcomeService, SignalExecutionService, SignalPredictorService, PatternPredictorService, FeatureStoreService, RegimeClassifierService],
 })
