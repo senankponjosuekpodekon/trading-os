@@ -424,6 +424,7 @@ export class SignalPersistenceService {
             tp1_probability:   this._tp1Probability(r),
             session_gated:     r.session_gated ?? false,
             gold_breakout:     r.gold_breakout ?? false,
+            compression_breakout: r.compression_breakout ?? false,
             expected_move:     r.expected_move ?? expectedMoveSummary ?? null,
             expected_move_engine: expectedMoveDetails ?? null,
             expected_move_summary: expectedMoveSummary ?? null,

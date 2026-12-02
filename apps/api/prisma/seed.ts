@@ -195,6 +195,12 @@ async function main() {
     trigger: 'BREAKOUT',
     profiles: ['SWING', 'DAY'],
     markets: ['CRYPTO', 'FOREX', 'INDICES'],
+    entry_rules: {
+      // Filtre tendance long-terme (RelaxedTrader) : BUY seulement si
+      // close daily > SMA50 ; SELL seulement si < SMA50. Évite les
+      // signaux contre-trend sur pullbacks.
+      daily_sma_filter: { period: 50 },
+    },
   };
 
   const strategy = await prisma.strategy.upsert({

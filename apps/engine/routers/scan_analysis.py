@@ -16,6 +16,7 @@ from routers.regime import detect_regime, regime_bonus, regime_filter
 from routers.smc import analyze_smc, smc_bonus
 from routers.forex_context import get_dxy_momentum
 from routers.gold_specialist import is_gold_symbol, gold_specialist_bonus, gold_atr_adjustment, get_session_info as gold_session_info, gold_breakout_setup
+from routers.compression_breakout import compression_breakout_setup, daily_bars
 from routers.news_filter import should_suspend_signal
 from routers.strategy_eval import parse_rules, evaluate_strategy, derive_profile_suitability
 from routers.onchain import onchain_context, onchain_bonus
@@ -797,6 +798,7 @@ def analyze_candles(
     success_probability = None
     expected_move = None
     _gold_breakout = False
+    _compression_breakout = False
 
     if strategy:
         rules = parse_rules(strategy.get("rules", {}))
@@ -852,6 +854,32 @@ def analyze_candles(
                     signal = "NEUTRAL"
                     confidence = 0
                     reasons.append(f"[FILTERED] {filter_reason}")
+
+        # ── Filtre tendance long-terme (entry_rules.daily_sma_filter) ──
+        # BUY seulement si close daily > SMA(period) ; SELL si <. Historique
+        # insuffisant → pas de veto (fail-safe, raison tracée).
+        _dsf = (rules.entry_rules or {}).get("daily_sma_filter") if rules.entry_rules else None
+        if signal != "NEUTRAL" and _dsf:
+            try:
+                _per = int(_dsf.get("period", 50))
+                _dd = daily_bars(df)
+                if len(_dd) >= _per + 1:
+                    _sma_l = float(_dd["close"].rolling(_per).mean().iloc[-1])
+                    _dc = float(_dd["close"].iloc[-1])
+                    if signal == "BUY" and _dc < _sma_l:
+                        signal = "NEUTRAL"
+                        confidence = 0
+                        reasons.append(f"[FILTERED] daily_sma_filter: close {_dc:.2f} < SMA{_per} {_sma_l:.2f}")
+                    elif signal == "SELL" and _dc > _sma_l:
+                        signal = "NEUTRAL"
+                        confidence = 0
+                        reasons.append(f"[FILTERED] daily_sma_filter: close {_dc:.2f} > SMA{_per} {_sma_l:.2f}")
+                    else:
+                        reasons.append(f"Filtre tendance daily : close {_dc:.2f} vs SMA{_per} {_sma_l:.2f}")
+                else:
+                    reasons.append(f"daily_sma_filter: historique insuffisant ({len(_dd)}j < {_per + 1})")
+            except Exception:
+                pass
 
         # ── Re-apply risk guards that evaluate_strategy doesn't know about ──
         # evaluate_strategy overwrites signal/confidence/score, so guards applied
@@ -947,6 +975,20 @@ def analyze_candles(
                 if sl and tp1 and abs(entry - sl) > 0:
                     rr_val = _compute_rr(entry, sl, tp1)
                 rr = rr_val if rr_val is not None else rr
+
+        # Compression → breakout générique (autres marchés que l'or —
+        # l'edge y est non validé : bonus réduit et conflit pénalisé).
+        if signal != "NEUTRAL" and not is_gold_symbol(symbol) and asset_type in ("COMMODITY", "INDICES", "FOREX"):
+            _cb = compression_breakout_setup(df)
+            if _cb["detected"]:
+                _compression_breakout = True
+                if _cb["direction"] == signal:
+                    score += 10
+                    reasons.extend(_cb["reasons"])
+                else:
+                    score -= 10
+                    reasons.append(f"Compression breakout contraire ({_cb['direction']}) → conflit (-10)")
+                confidence = min(abs(score), 95) if signal != "NEUTRAL" else 0
 
         # Social sentiment bonus for Crypto
         if signal != "NEUTRAL" and asset_type == "CRYPTO" and social_context:
@@ -1419,6 +1461,7 @@ def analyze_candles(
         "confidence":   confidence,
         "session_gated": _session_gated,
         "gold_breakout": _gold_breakout,
+        "compression_breakout": _compression_breakout,
         "_confidence_before_sentiment": confidence,  # snapshot avant enrichissement sentiment
         "entry_price":  entry,
         # Feed qui a fourni les bougies du scan — nécessaire car la
