@@ -920,9 +920,14 @@ def analyze_candles(
             # confluence forte, booste le score quel que soit la stratégie.
             _gb = gold_breakout_setup(df)
             if _gb["detected"]:
-                score += 20
-                reasons.extend(_gb["reasons"])
                 _gold_breakout = True
+                if _gb["direction"] == signal:
+                    # BUY = edge mesuré (+20) ; SELL = dégradé, edge non prouvé (+10)
+                    score += 20 if signal == "BUY" else 10
+                    reasons.extend(_gb["reasons"])
+                else:
+                    score -= 10
+                    reasons.append(f"Gold Breakout contraire ({_gb['direction']}) → conflit (-10)")
                 confidence = min(abs(score), 95) if signal != "NEUTRAL" else 0
 
             # Gold-adapted ATR multipliers for SL/TP

@@ -38,8 +38,18 @@ def test_breakout_without_compression_rejected():
     assert gold_breakout_setup(df)["detected"] is False
 
 
-def test_downtrend_rejected():
+def test_quiet_downtrend_is_sell():
     df = _df(trend=-150.0)
+    r = gold_breakout_setup(df)
+    assert r["detected"] is True
+    assert r["direction"] == "SELL"
+
+
+def test_no_breakout_no_signal():
+    # jour calme mais close daily < veille dans un uptrend → pas de déclencheur
+    df = _df()
+    i = len(df) - HPD
+    df.loc[i:, "close"] = df.loc[i:, "close"] - 12
     assert gold_breakout_setup(df)["detected"] is False
 
 

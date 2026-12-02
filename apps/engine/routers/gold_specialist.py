@@ -203,9 +203,9 @@ def gold_breakout_setup(df, quiet_days: int = 39, sma_short: int = 5, sma_long: 
          sources, ramené à 50j pour rester dans la fenêtre de fetch
       4. Déclencheur   : close du jour > close de la veille (le prix
          "prouve" le mouvement, équivalent du buy-stop rempli)
-    Retourne {detected, direction, details, reasons}. Long-only :
-    l'edge mesuré est haussier ; les shorts or restent pénalisés par
-    le safe-haven bonus.
+    Retourne {detected, direction, details, reasons}. BUY = edge
+    mesuré (sources) ; SELL = dégradé (setup réel mais edge non
+    prouvé) → bonus moindre appliqué côté scan_analysis.
     """
     res = {"detected": False, "direction": None, "details": {}, "reasons": []}
     if df is None or len(df) < 10:
@@ -237,17 +237,21 @@ def gold_breakout_setup(df, quiet_days: int = 39, sma_short: int = 5, sma_long: 
 
     if not quiet:
         return res
-    if not (c_last > sma_s and c_last > sma_l):
-        return res
-    if c_last <= c_prev:
-        return res
 
-    res["detected"] = True
-    res["direction"] = "BUY"
-    res["reasons"] = [
-        f"Gold Breakout : jour calme (range {last_range:.1f} < moy {avg_range:.1f}) → expansion",
-        f"Filtre tendance : close {c_last:.2f} > SMA{sma_short} {sma_s:.2f} et > SMA{sma_long} {sma_l:.2f}",
-    ]
+    if c_last > sma_s and c_last > sma_l and c_last > c_prev:
+        res["detected"] = True
+        res["direction"] = "BUY"
+        res["reasons"] = [
+            f"Gold Breakout : jour calme (range {last_range:.1f} < moy {avg_range:.1f}) → expansion",
+            f"Filtre tendance : close {c_last:.2f} > SMA{sma_short} {sma_s:.2f} et > SMA{sma_long} {sma_l:.2f}",
+        ]
+    elif c_last < sma_s and c_last < sma_l and c_last < c_prev:
+        res["detected"] = True
+        res["direction"] = "SELL"
+        res["reasons"] = [
+            f"Gold Breakdown : jour calme (range {last_range:.1f} < moy {avg_range:.1f}) → expansion baissière",
+            f"Filtre tendance : close {c_last:.2f} < SMA{sma_short} {sma_s:.2f} et < SMA{sma_long} {sma_l:.2f}",
+        ]
     return res
 
 
