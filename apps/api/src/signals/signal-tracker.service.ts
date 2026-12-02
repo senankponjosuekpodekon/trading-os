@@ -19,6 +19,10 @@ const ENTRY_ZONE_FALLBACK_PCT = 0.005;
 const ENTRY_ZONE_MIN_PCT = 0.0015;
 const ENTRY_ZONE_MAX_PCT = 0.02;
 const ENTRY_ZONE_ATR_COEF = 0.5;
+// Trailing post-TP1 : après le breakeven, le stop suit le close à
+// k×ATR — remplace le TP3 jamais atteint (0 cas historiques) par une
+// sortie dynamique qui laisse courir les winners.
+const TRAIL_ATR_MULT = 1.5;
 
 @Injectable()
 export class SignalTrackerService {
@@ -179,9 +183,13 @@ export class SignalTrackerService {
     const entryHigh = direction === 'LONG' ? entryBase * (1 + bufferPct) : entryBase;
 
     let expired = false;
-    for (const raw of newCandles) {
+    // Trailing actif dès qu'un TP a été touché (reprise après restart).
+    let tpTouched = signal.executionEvents.some((e) => e.type.startsWith('TP'));
+    for (let ci = 0; ci < newCandles.length; ci++) {
       if (expired) break;  // Un seul event EXPIRED — sinon duplication massive par bougie restante
+      const raw = newCandles[ci];
       const candle: Candle = { openTime: raw.openTime, open: raw.open, high: raw.high, low: raw.low, close: raw.close };
+      const atrNow = tpTouched ? this._atrAbs(newCandles, ci) : null;
 
       // Pré-fetch AVANT la transaction : un fetch externe dans une tx
       // ouverte retient les locks Postgres inutilement. lowerTf n'est
@@ -233,6 +241,7 @@ export class SignalTrackerService {
           // TP touché → sécuriser le reste : TP1 → SL à l'entrée,
           // TP2 → SL à TP1, TP3 → SL à TP2 (jamais en recul).
           if (touch !== 'SL') {
+            tpTouched = true;
             const tpIdx = Number(touch.replace('TP', '')) - 1;
             const newSL = tpIdx === 0 ? entryBase : takeProfits[tpIdx - 1];
             const improves = direction === 'LONG' ? newSL > currentSL : newSL < currentSL;
@@ -259,6 +268,19 @@ export class SignalTrackerService {
           if (touch === 'SL') break;
         }
 
+        // Trailing post-TP : évalué à la clôture de la bougie → effectif
+        // dès la suivante. Ne recule jamais (LONG: max, SHORT: min).
+        if (tpTouched && atrNow && atrNow > 0) {
+          const trail = direction === 'LONG'
+            ? candle.close - TRAIL_ATR_MULT * atrNow
+            : candle.close + TRAIL_ATR_MULT * atrNow;
+          const improves = direction === 'LONG' ? trail > currentSL : trail < currentSL;
+          if (improves) {
+            currentSL = trail;
+            await tx.signal.update({ where: { id: signalId }, data: { currentStopLoss: currentSL } });
+          }
+        }
+
         await tx.signal.update({ where: { id: signalId }, data: { lastProcessedCandle: new Date(candle.openTime) } });
       });
     }
@@ -276,6 +298,20 @@ export class SignalTrackerService {
       '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '1d': 86_400_000,
     };
     return map[tf ?? ''] ?? 3_600_000;
+  }
+
+  // ATR absolu (unités prix) sur les ≤14 bougies se terminant à endIdx —
+  // utilisé par le trailing post-TP. Null si <2 bougies de recul.
+  private _atrAbs(candles: { high: number; low: number; close: number }[], endIdx: number): number | null {
+    const from = Math.max(1, endIdx - 13);
+    if (endIdx - from < 1) return null;
+    let sum = 0, n = 0;
+    for (let i = from; i <= endIdx; i++) {
+      const c = candles[i], p = candles[i - 1];
+      sum += Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close));
+      n++;
+    }
+    return n > 0 ? sum / n : null;
   }
 
   private _entryBufferPct(candles: RepoCandle[], entryBase: number): number {

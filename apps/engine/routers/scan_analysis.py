@@ -1037,6 +1037,58 @@ def analyze_candles(
                         scale_out_tp = _liq_tp
                         reasons.append(f"Scale-out TP at equal-low {_liq_tp:.2f} (R:R {_liq_rr:.2f} < 1.5, keeping ATR TP1)")
 
+        # ── Cap TP par marché : TP2 n'est atteint que ~58% après TP1 et
+        # TP3 jamais — les distances ATR fixes sont trop longues sur
+        # énergies et actions US. Rapprocher les objectifs améliore la
+        # conversion en résultats réels.
+        _tp_cap = {"WTI/USD": (2.0, 3.2), "BRENT/USD": (2.0, 3.2),
+                   "NGAS/USD": (2.0, 3.2), "COFFEE/USD": (2.4, 4.0),
+                   "COCOA/USD": (2.4, 4.0)}.get(symbol)
+        if _tp_cap is None and asset_type == "US_STOCK":
+            _tp_cap = (2.4, 3.8)
+        if _tp_cap and signal != "NEUTRAL" and atr_v and entry:
+            if signal == "BUY":
+                if tp1 is not None and tp1 > entry + atr_v * _tp_cap[0]:
+                    tp1 = round(entry + atr_v * _tp_cap[0], 6)
+                    reasons.append(f"TP1 plafonné à {_tp_cap[0]}×ATR ({symbol})")
+                if tp2 is not None and tp2 > entry + atr_v * _tp_cap[1]:
+                    tp2 = round(entry + atr_v * _tp_cap[1], 6)
+            elif signal == "SELL":
+                if tp1 is not None and tp1 < entry - atr_v * _tp_cap[0]:
+                    tp1 = round(entry - atr_v * _tp_cap[0], 6)
+                    reasons.append(f"TP1 plafonné à {_tp_cap[0]}×ATR ({symbol})")
+                if tp2 is not None and tp2 < entry - atr_v * _tp_cap[1]:
+                    tp2 = round(entry - atr_v * _tp_cap[1], 6)
+
+        # ── TP1 structurel : ancrer sur la première zone structurelle
+        # (EQH/EQL, swing, S/R) plus proche que le TP1 courant tant que
+        # le R:R reste ≥ 1.5 — un objectif réel de marché convertit mieux
+        # qu'un multiple d'ATR planté "entre deux eaux".
+        if signal != "NEUTRAL" and tp1 is not None and sl and atr_v:
+            _cands = []
+            if signal == "BUY":
+                _cands += [z["price"] for z in smc.get("liquidity", {}).get("equal_highs", [])
+                           if z.get("price", 0) > entry]
+                _cands += [z["price"] for z in sr.get("resistances", [])
+                           if z.get("price", 0) > entry]
+                if pa.get("last_swing_high") and pa["last_swing_high"] > entry:
+                    _cands.append(pa["last_swing_high"])
+            elif signal == "SELL":
+                _cands += [z["price"] for z in smc.get("liquidity", {}).get("equal_lows", [])
+                           if z.get("price", 0) < entry]
+                _cands += [z["price"] for z in sr.get("supports", [])
+                           if z.get("price", 0) < entry]
+                if pa.get("last_swing_low") and pa["last_swing_low"] < entry:
+                    _cands.append(pa["last_swing_low"])
+            _cands = sorted({round(c, 6) for c in _cands if abs(c - entry) > atr_v * 0.2})
+            if _cands:
+                _pick = _cands[0] if signal == "BUY" else _cands[-1]
+                _closer = (signal == "BUY" and _pick < tp1) or (signal == "SELL" and _pick > tp1)
+                _srr = abs(_pick - entry) / abs(entry - sl) if abs(entry - sl) > 0 else 0
+                if _closer and _srr >= 1.5:
+                    tp1 = _pick
+                    reasons.append(f"TP1 ancré sur structure {_pick:.2f} (R:R {_srr:.2f})")
+
         # ── Recalculate rr + predictive metrics after liquidity-aware refinement ──
         # sl and tp1 may have changed from ATR-based to liquidity zone-based,
         # so rr, dps, tps, success_probability, expected_move must be recomputed
@@ -1056,6 +1108,21 @@ def analyze_candles(
                 tps = _pred["tps"]
                 success_probability = _pred["success_probability"]
                 expected_move = _pred["expected_move"]
+
+    # ── Gate session : métaux/énergies/actions cotés hors fenêtre de
+    # liquidité (07h–21h UTC ≈ Londres→NY). Hors session, les objectifs
+    # sont rarement atteints avant expiration — pénalité de confiance,
+    # neutralisation sous 40 (même logique que le caution filter).
+    if signal != "NEUTRAL" and asset_type in ("COMMODITY", "US_STOCK", "BRVM"):
+        import time as _time
+        _h = _time.gmtime().tm_hour
+        if _h < 7 or _h >= 21:
+            confidence = max(0, int(confidence * 0.8))
+            reasons.append("Hors fenêtre de liquidité (07h–21h UTC) — confiance −20%")
+            if confidence < 40:
+                signal = "NEUTRAL"
+                confidence = 0
+                reasons.append("Confiance < 40 hors session — signal neutralisé")
 
     # ── Synthetic caution filter: reduce confidence on spike risk ──
     # Applied after evaluate_strategy but BEFORE returning — recalculate DPS

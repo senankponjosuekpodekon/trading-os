@@ -495,6 +495,15 @@ export function SignalCard({ signal, prices, aiExplain, loadingAi, onExplain }: 
             <span className="font-mono">{signal.metadata.ml_confidence.toFixed(1)}%</span>
           </span>
         )}
+        {(signal.metadata as any)?.tp1_probability != null && (
+          <span
+            className="text-xs px-2 py-0.5 rounded border text-sky-400 bg-sky-400/10 border-sky-400/20 flex items-center gap-1"
+            title="Probabilité calibrée d'atteindre TP1 (historique par tranche de confiance, ajustée au régime)"
+          >
+            <span className="text-[10px] uppercase tracking-wide">P(TP1)</span>
+            <span className="font-mono">{Math.round((signal.metadata as any).tp1_probability * 100)}%</span>
+          </span>
+        )}
         {signal.metadata?.token_grade && (
           <span
             className="text-xs px-2 py-0.5 rounded border flex items-center gap-1"

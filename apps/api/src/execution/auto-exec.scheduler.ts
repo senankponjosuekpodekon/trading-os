@@ -36,6 +36,10 @@ export class AutoExecScheduler {
   private readonly maxAgeMin = parseInt(process.env.AUTOEXEC_MAX_AGE_MIN ?? '10', 10);
   private readonly maxDaily = parseInt(process.env.AUTOEXEC_MAX_DAILY ?? '10', 10);
   private readonly notionalUsd = parseFloat(process.env.AUTOEXEC_NOTIONAL_USD ?? '2500');
+  // Sous ce seuil de confiance, n'exécuter qu'au niveau d'entrée du
+  // signal ou mieux — le bridge ne connaît que le MARKET, donc au lieu
+  // d'un LIMIT on attend le pullback (retry 30s tant que <10 min).
+  private readonly pullbackBelow = parseFloat(process.env.AUTOEXEC_PULLBACK_BELOW ?? '85');
 
   private attempted = new Set<string>();
   private dailyCount = 0;
@@ -159,6 +163,23 @@ export class AutoExecScheduler {
       if (!entry || entry <= 0) continue;
       const quantity = +(this.notionalUsd / entry).toFixed(8);
       if (quantity <= 0) continue;
+
+      // Pullback gate : conf < seuil → on ne poursuit pas un prix déjà
+      // parti au-delà de l'entrée (chasing = fill moins bon, SL plus
+      // proche). Non marqué attempted → retenté au prochain run.
+      if (s.confidence < this.pullbackBelow) {
+        const mid = await this.mt5.getTickerPrice('', '', s.asset.symbol).catch(() => null);
+        if (mid != null) {
+          const tol = entry * 0.001;
+          const runaway = s.signal === 'BUY' ? mid > entry + tol : mid < entry - tol;
+          if (runaway) {
+            this.logger.debug(
+              `autoexec wait-pullback ${s.asset.symbol} ${s.signal}: mid=${mid} vs entry=${entry}`,
+            );
+            continue;
+          }
+        }
+      }
 
       try {
         // executeOrder passe par PrismaService (RLS) : sans contexte ALS,

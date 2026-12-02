@@ -58,6 +58,31 @@ export class SignalPersistenceService {
     return TTL_MAP[tf ?? ''] ?? 240;
   }
 
+  // Durée de vie modulée par le régime : un signal en range meurt vite
+  // (le prix ne va nulle part → recycler le capital), en tendance il a
+  // besoin de respirer jusqu'aux objectifs. ~80% des signaux historiques
+  // expiraient sans issue — la fenêtre unique était trop générique.
+  private _ttlRegimeMult(regime: string | undefined | null): number {
+    if (!regime) return 1;
+    if (regime === 'RANGING') return 0.6;
+    if (regime.startsWith('TRENDING')) return 1.5;
+    if (regime === 'VOLATILE') return 0.75;
+    return 1;
+  }
+
+  // P(TP1) calibrée sur les stats historiques : 80+ ≈ 25-30% de TP1,
+  // 70-79 ≈ 15%, <70 ≈ 8-10% ; ajustée par régime (tendance porte,
+  // range étouffe). Sert d'aide à la décision sur la card — pas un gate.
+  private _tp1Probability(r: any): number {
+    const c = r.confidence ?? 50;
+    let p = c >= 85 ? 0.30 : c >= 80 ? 0.25 : c >= 70 ? 0.15 : c >= 60 ? 0.10 : 0.07;
+    const reg: string = r.regime?.regime ?? '';
+    if (reg.startsWith('TRENDING')) p += 0.05;
+    else if (reg === 'RANGING') p -= 0.03;
+    else if (reg === 'VOLATILE') p -= 0.02;
+    return Math.min(0.5, Math.max(0.03, +p.toFixed(2)));
+  }
+
   private async predictMlRegime(symbol?: string, timeframe?: string): Promise<string | null> {
     // Fetch real historical closes from the engine instead of fabricating prices
     const sym = symbol ?? 'BTC/USDT';
@@ -396,6 +421,7 @@ export class SignalPersistenceService {
             price_source:      r.price_source ?? null,
             signal_sticky:     r.signal_sticky ?? null,
             success_probability: r.success_probability ?? null,
+            tp1_probability:   this._tp1Probability(r),
             expected_move:     r.expected_move ?? expectedMoveSummary ?? null,
             expected_move_engine: expectedMoveDetails ?? null,
             expected_move_summary: expectedMoveSummary ?? null,
@@ -430,7 +456,7 @@ export class SignalPersistenceService {
             sl_in_noise:       r.sl_in_noise ?? null,
           },
           explanation: r.explanation,
-          expiresAt: new Date(Date.now() + this._ttlForTimeframe(r.timeframe) * 60 * 1000),
+          expiresAt: new Date(Date.now() + Math.max(10, this._ttlForTimeframe(r.timeframe) * this._ttlRegimeMult(r.regime?.regime)) * 60 * 1000),
         },
         include: {
           asset: { select: { symbol: true, name: true } },
