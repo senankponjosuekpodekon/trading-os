@@ -173,6 +173,13 @@ export class SignalPersistenceService {
     const highImpactEvent = (macro.economicCalendar ?? []).slice(0, 3).find((e: any) => e.impact === 'High');
     if (highImpactEvent) whyNot.push({ label: `Evénement macro haut impact : ${highImpactEvent.title}`, score: 5 });
 
+    // Drivers bruts du score engine (EMA/RSI/MACD/BB...) — sans eux, un
+    // signal né sur le score pur (aucun flag SMC/MTF/pattern) afficherait
+    // une section "Pourquoi" vide. Cap 5 pour garder la card lisible.
+    for (const reason of (r.reasons ?? []).slice(0, 5)) {
+      if (typeof reason === 'string' && reason) why.push({ label: reason, score: 4 });
+    }
+
     const whyScore = why.reduce((s, it) => s + it.score, 0);
     const whyNotScore = whyNot.reduce((s, it) => s + it.score, 0);
     const netScore = Math.max(0, Math.min(100, 50 + (whyScore - whyNotScore) * 2));
@@ -373,6 +380,7 @@ export class SignalPersistenceService {
             scraper_sentiment: r.scraper_sentiment ?? null,
             sentiment_pending: !sentimentPresent,
             score:             r.score ?? null,
+            reasons:           r.reasons ?? null,
             trigger:           r.trigger ?? null,
             signal_pending:    r.signal_pending ?? null,
             invalidation:      r.invalidation ?? null,
