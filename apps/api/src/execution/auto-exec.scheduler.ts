@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaSystemService } from '../prisma/prisma.service';
+import { rlsContext } from '../prisma/rls-context';
 import { ExecutionService } from './execution.service';
 import { Mt5Connector } from './mt5.connector';
 import { OrderSide, OrderType } from './dto/execute-order.dto';
@@ -160,17 +161,23 @@ export class AutoExecScheduler {
       if (quantity <= 0) continue;
 
       try {
-        const res = await this.execution.executeOrder(conn.userId, {
-          connectionId: conn.id,
-          symbol: s.asset.symbol,
-          side: s.signal as OrderSide,
-          type: OrderType.MARKET,
-          quantity,
-          signalId: s.id,
-          portfolioId: portfolio.id,
-          stopLoss: s.stopLoss != null ? Number(s.stopLoss) : undefined,
-          takeProfit: s.takeProfit1 != null ? Number(s.takeProfit1) : undefined,
-        });
+        // executeOrder passe par PrismaService (RLS) : sans contexte ALS,
+        // exchange_connections/credentials sont invisibles → "Active
+        // exchange connection not found". On scope au propriétaire de la
+        // connexion MT5 (même pattern que watcher/price-alerts crons).
+        const res = await rlsContext.run(conn.userId, () =>
+          this.execution.executeOrder(conn.userId, {
+            connectionId: conn.id,
+            symbol: s.asset.symbol,
+            side: s.signal as OrderSide,
+            type: OrderType.MARKET,
+            quantity,
+            signalId: s.id,
+            portfolioId: portfolio.id,
+            stopLoss: s.stopLoss != null ? Number(s.stopLoss) : undefined,
+            takeProfit: s.takeProfit1 != null ? Number(s.takeProfit1) : undefined,
+          }),
+        );
         this.attempted.add(s.id);
         this.dailyCount++;
         openSymbols.add(mt5Symbol);
