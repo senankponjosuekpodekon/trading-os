@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from typing import Optional
 import asyncio
+import os
 import pandas as pd
 import atexit
 from concurrent.futures import ThreadPoolExecutor
@@ -1166,6 +1167,30 @@ def analyze_candles(
                 success_probability = _pred["success_probability"]
                 expected_move = _pred["expected_move"]
 
+    # ── Veto calendrier macro : pas de signal dans ±30 min d'un event
+    # à fort impact (NFP, FOMC, CPI — configuré via MACRO_EVENTS_UTC,
+    # liste ISO séparée par virgules). Un setup parfait tué par une
+    # surprise macro est la 1re cause de faux signaux sur or/forex.
+    _macro_gated = False
+    _macro_env = os.getenv("MACRO_EVENTS_UTC", "").strip()
+    if signal != "NEUTRAL" and _macro_env:
+        import datetime as _dt
+        _win = int(os.getenv("MACRO_EVENT_WINDOW_MIN", "30"))
+        _now = _dt.datetime.now(_dt.timezone.utc)
+        for _e in _macro_env.split(","):
+            try:
+                _ev = _dt.datetime.fromisoformat(_e.strip().replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if abs((_ev - _now).total_seconds()) <= _win * 60:
+                signal = "NEUTRAL"
+                confidence = 0
+                _macro_gated = True
+                reasons.append(
+                    f"Event macro à {_ev.strftime('%H:%M UTC')} (±{_win}min) — signal neutralisé"
+                )
+                break
+
     # ── Gate session : métaux/énergies/actions cotés hors fenêtre de
     # liquidité (07h–21h UTC ≈ Londres→NY). Hors session, les objectifs
     # sont rarement atteints avant expiration — pénalité de confiance,
@@ -1462,6 +1487,7 @@ def analyze_candles(
         "session_gated": _session_gated,
         "gold_breakout": _gold_breakout,
         "compression_breakout": _compression_breakout,
+        "macro_event_gated": _macro_gated,
         "_confidence_before_sentiment": confidence,  # snapshot avant enrichissement sentiment
         "entry_price":  entry,
         # Feed qui a fourni les bougies du scan — nécessaire car la

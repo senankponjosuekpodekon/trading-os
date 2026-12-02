@@ -123,13 +123,13 @@ export class AutoExecScheduler {
 
       const meta = (s.metadata ?? {}) as Record<string, any>;
       if (meta.tp_feasibility === 'LOW' || meta.sl_in_noise === true || meta.sentiment_pending === true) {
-        this.logger.debug(
-          `autoexec skip ${s.asset.symbol} : ` +
+        const reason =
           (meta.tp_feasibility === 'LOW' ? 'tp_feasibility LOW ' : '') +
           (meta.sl_in_noise === true ? 'SL dans le bruit ' : '') +
-          (meta.sentiment_pending === true ? 'sentiment_pending' : ''),
-        );
+          (meta.sentiment_pending === true ? 'sentiment_pending' : '');
+        this.logger.debug(`autoexec skip ${s.asset.symbol} : ${reason}`);
         this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'skip', reason.trim());
         continue;
       }
 
@@ -142,10 +142,12 @@ export class AutoExecScheduler {
       } catch {
         this.logger.debug(`autoexec skip ${s.asset.symbol} : symbole absent de Deriv`);
         this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'skip', 'symbole absent de Deriv');
         continue;
       }
       if (openSymbols.has(mt5Symbol)) {
         this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'skip', `position ${mt5Symbol} déjà ouverte`);
         continue;
       }
 
@@ -176,6 +178,7 @@ export class AutoExecScheduler {
             this.logger.debug(
               `autoexec wait-pullback ${s.asset.symbol} ${s.signal}: mid=${mid} vs entry=${entry}`,
             );
+            void this._markAutoexec(s.id, 'wait-pullback', `mid=${mid} vs entry=${entry}`);
             continue;
           }
         }
@@ -206,6 +209,7 @@ export class AutoExecScheduler {
           `autoexec FILLED: ${s.signal} ${s.asset.symbol} qty=${quantity} ` +
           `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${this.dailyCount}/${this.maxDaily})`,
         );
+        void this._markAutoexec(s.id, 'FILLED', `order=${res.orderId ?? 'n/a'}`);
       } catch (err: any) {
         const status = err?.response?.status ?? err?.status;
         const retriable = status == null || status >= 500;
@@ -214,11 +218,42 @@ export class AutoExecScheduler {
           `autoexec ${retriable ? 'retry-l8r' : 'rejected'} ${s.asset.symbol} ${s.signal}: ` +
           `${err?.message?.slice(0, 160)}`,
         );
+        void this._markAutoexec(
+          s.id,
+          retriable ? 'retry-l8r' : 'rejected',
+          String(err?.message ?? '').slice(0, 160),
+        );
       }
     }
 
     if (this.attempted.size > 2000) {
       this.attempted = new Set([...this.attempted].slice(-1000));
+    }
+  }
+
+  /**
+   * Trace durable : les logs container sont perdus à chaque recreate
+   * (cf. post-mortem WTI 02/12) — on persiste l'outcome autoexec dans
+   * signal.metadata.autoexec pour diagnostic post-mortem.
+   */
+  private async _markAutoexec(signalId: string, outcome: string, reason: string) {
+    try {
+      const s = await this.prisma.signal.findUnique({
+        where: { id: signalId },
+        select: { metadata: true },
+      });
+      const metadata = { ...((s?.metadata as Record<string, any>) ?? {}) };
+      metadata.autoexec = {
+        at: new Date().toISOString(),
+        outcome,
+        reason,
+      };
+      await this.prisma.signal.update({
+        where: { id: signalId },
+        data: { metadata },
+      });
+    } catch (e: any) {
+      this.logger.debug(`autoexec mark failed: ${e?.message?.slice(0, 80)}`);
     }
   }
 }
