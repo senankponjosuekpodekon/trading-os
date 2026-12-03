@@ -106,7 +106,15 @@ export class ExecutionService {
       } catch (err: any) {
         if (err?.code !== 'P2002') throw err;
         const existing = await this.prisma.executionAttempt.findUnique({ where: { idempotencyKey } });
-        if (existing?.status === 'FILLED' && existing.result) return existing.result;
+        if (existing?.status === 'FILLED' && existing.result) {
+          // Anti cross-user : un résultat stocké n'est rejoué que si la
+          // tentative appartient à la connexion du caller. Sinon la clé est
+          // traitée comme occupée par un ordre inconnu.
+          if (existing.connectionId !== dto.connectionId) {
+            throw new ConflictException('ORDER_ALREADY_IN_PROGRESS_OR_UNKNOWN');
+          }
+          return existing.result;
+        }
         throw new ConflictException('ORDER_ALREADY_IN_PROGRESS_OR_UNKNOWN');
       }
     }

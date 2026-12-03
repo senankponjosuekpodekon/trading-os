@@ -65,7 +65,13 @@ export class SystemSettingsService {
     }
   }
 
-  async setKillSwitch(disabled: boolean, updatedBy: string, reason?: string) {
+  async setKillSwitch(disabled: boolean | undefined, updatedBy: string, reason?: string) {
+    // Un PATCH qui ne fournit que la raison ne doit pas reprendre le trading :
+    // `disabled` omis conserve l'état courant — la reprise exige un false explicite.
+    if (disabled === undefined) {
+      const current = await this.getKillSwitch();
+      disabled = current.disabled;
+    }
     await this.prisma.systemSetting.upsert({
       where: { key: 'execution_kill_switch' },
       create: { key: 'execution_kill_switch', value: { disabled, reason } as any, updatedBy },

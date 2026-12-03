@@ -216,6 +216,14 @@ export class AutoExecScheduler {
       }
       if (!Number.isFinite(quantity) || quantity <= 0) continue;
 
+      // Kill-switch revérifié juste avant l'ordre — pas après : un arrêt
+      // d'urgence doit bloquer l'ordre en préparation, pas seulement le suivant.
+      const ksBefore = await this.settings.getKillSwitch();
+      if (ksBefore.disabled) {
+        this.logger.warn('autoexec: kill-switch activé pendant le run — arrêt immédiat');
+        break;
+      }
+
       try {
         // executeOrder passe par PrismaService (RLS) : sans contexte ALS,
         // exchange_connections/credentials sont invisibles → "Active
@@ -236,12 +244,6 @@ export class AutoExecScheduler {
         );
         this.attempted.add(s.id);
         dailyCount++;
-        // Kill-switch revérifié juste avant l'ordre suivant.
-        const ksNow = await this.settings.getKillSwitch();
-        if (ksNow.disabled) {
-          this.logger.warn('autoexec: kill-switch activé pendant le run — arrêt immédiat');
-          break;
-        }
         openSymbols.add(mt5Symbol);
         this.logger.log(
           `autoexec FILLED: ${s.signal} ${s.asset.symbol} qty=${quantity} ` +

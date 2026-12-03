@@ -50,7 +50,11 @@ export class SystemSettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   updateKillSwitch(@Request() req: any, @Body() body: { disabled?: boolean; reason?: string }) {
-    return this.settings.setKillSwitch(body.disabled === true, req.user.id, body.reason);
+    return this.settings.setKillSwitch(
+      typeof body.disabled === 'boolean' ? body.disabled : undefined as any,
+      req.user.id,
+      body.reason,
+    );
   }
 
   @Get('polling-config/public')

@@ -421,7 +421,7 @@ model ExecutionAttempt {
   portfolioId   String?  @map("portfolio_id")
   connectionId  String   @map("connection_id")
   status        String   @default("PENDING")
-  brokerOrderId String?  @unique @map("broker_order_id")
+  brokerOrderId String?  @map("broker_order_id")
   result        Json?
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
