@@ -181,6 +181,7 @@ export class Mt5Connector implements ExchangeConnector {
     entry: number,
     stopLoss: number,
     riskPct: number,
+    side: 'BUY' | 'SELL' = 'BUY',
   ): Promise<number> {
     if (!Number.isFinite(entry) || !Number.isFinite(stopLoss) || !Number.isFinite(riskPct) || riskPct <= 0 || riskPct > 5) {
       throw new BadRequestException('MT5: paramètres de risque invalides');
@@ -192,8 +193,19 @@ export class Mt5Connector implements ExchangeConnector {
     }
     const account = await this._getAccount();
     const riskCash = account.equity * (riskPct / 100);
-    const lossPerLot = Math.abs(entry - stopLoss) / contract.tick_size * contract.tick_value;
-    if (!(riskCash > 0) || !(lossPerLot > 0)) {
+    // Market orders fill at the adverse side of the book. Using the executable
+    // price rather than the historical signal entry prevents a fast-moving
+    // market from silently inflating risk beyond the configured budget.
+    const quote = await this._getQuote(symbol);
+    const executablePrice = side === 'BUY' ? quote.ask : quote.bid;
+    const referencePrice = Number.isFinite(executablePrice) && executablePrice > 0
+      ? executablePrice
+      : entry;
+    const stopDistance = side === 'BUY'
+      ? referencePrice - stopLoss
+      : stopLoss - referencePrice;
+    const lossPerLot = Math.max(stopDistance, 0) / contract.tick_size * contract.tick_value;
+    if (!(riskCash > 0) || !(lossPerLot > 0) || stopDistance <= 0) {
       throw new BadRequestException('MT5: risque ou distance stop invalide');
     }
     const rawLots = riskCash / lossPerLot;
@@ -205,7 +217,9 @@ export class Mt5Connector implements ExchangeConnector {
     if (roundedLots > contract.volume_max) {
       throw new BadRequestException('MT5: risque supérieur au volume maximum broker');
     }
-    return roundedLots * contract.contract_size;
+    // Convert the exact lots back to base units without rounding twice; the
+    // downstream unitsToLots() conversion must reconstruct the same lot count.
+    return Number((roundedLots * contract.contract_size).toFixed(6));
   }
 
   private async _getAccount(): Promise<{ margin_free: number; equity: number }> {

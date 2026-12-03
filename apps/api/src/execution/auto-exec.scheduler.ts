@@ -170,7 +170,7 @@ export class AutoExecScheduler {
       }
       let quantity: number;
       try {
-        quantity = await this.mt5.calculateRiskQuantity(s.asset.symbol, entry, stopLoss, this.riskPct);
+        quantity = await this.mt5.calculateRiskQuantity(s.asset.symbol, entry, stopLoss, this.riskPct, s.signal as 'BUY' | 'SELL');
       } catch (err: any) {
         this.attempted.add(s.id);
         void this._markAutoexec(s.id, 'rejected', `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`);
