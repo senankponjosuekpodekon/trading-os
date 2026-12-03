@@ -35,7 +35,7 @@ export class AutoExecScheduler {
   private readonly minConfidence = parseFloat(process.env.AUTOEXEC_MIN_CONFIDENCE ?? '80');
   private readonly maxAgeMin = parseInt(process.env.AUTOEXEC_MAX_AGE_MIN ?? '10', 10);
   private readonly maxDaily = parseInt(process.env.AUTOEXEC_MAX_DAILY ?? '10', 10);
-  private readonly notionalUsd = parseFloat(process.env.AUTOEXEC_NOTIONAL_USD ?? '2500');
+  private readonly riskPct = parseFloat(process.env.AUTOEXEC_RISK_PCT ?? '0.25');
   // Sous ce seuil de confiance, n'exécuter qu'au niveau d'entrée du
   // signal ou mieux — le bridge ne connaît que le MARKET, donc au lieu
   // d'un LIMIT on attend le pullback (retry 30s tant que <10 min).
@@ -162,9 +162,21 @@ export class AutoExecScheduler {
       }
 
       const entry = Number(s.entryPrice);
-      if (!entry || entry <= 0) continue;
-      const quantity = +(this.notionalUsd / entry).toFixed(8);
-      if (quantity <= 0) continue;
+      const stopLoss = Number(s.stopLoss);
+      if (!entry || entry <= 0 || !stopLoss || stopLoss <= 0) {
+        this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'rejected', 'entry/SL absent ou invalide');
+        continue;
+      }
+      let quantity: number;
+      try {
+        quantity = await this.mt5.calculateRiskQuantity(s.asset.symbol, entry, stopLoss, this.riskPct);
+      } catch (err: any) {
+        this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'rejected', `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`);
+        continue;
+      }
+      if (!Number.isFinite(quantity) || quantity <= 0) continue;
 
       // Pullback gate : conf < seuil → on ne poursuit pas un prix déjà
       // parti au-delà de l'entrée (chasing = fill moins bon, SL plus
@@ -198,7 +210,7 @@ export class AutoExecScheduler {
             quantity,
             signalId: s.id,
             portfolioId: portfolio.id,
-            stopLoss: s.stopLoss != null ? Number(s.stopLoss) : undefined,
+            stopLoss,
             takeProfit: s.takeProfit1 != null ? Number(s.takeProfit1) : undefined,
           }),
         );

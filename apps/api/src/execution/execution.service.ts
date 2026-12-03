@@ -76,6 +76,9 @@ export class ExecutionService {
           fillPrice,
           portfolioType,
         );
+        if (signal.asset.symbol !== dto.symbol || signal.signal !== dto.side) {
+          throw new BadRequestException('Signal does not match order symbol or side');
+        }
         signalData = signal;
         gateZone = gateResult.zone ?? null;
 

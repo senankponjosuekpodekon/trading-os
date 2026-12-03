@@ -4,7 +4,7 @@ Paramètres : symbole, timeframe, période, règles stratégie.
 Métriques : win rate, PnL total, max drawdown, Sharpe ratio, nb trades.
 """
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 import numpy as np
 import pandas as pd
@@ -31,10 +31,10 @@ router = APIRouter()
 class BacktestRequest(BaseModel):
     symbol:          str   = "BTC/USDT"
     timeframe:       str   = "1h"
-    lookback_bars:   int   = 500       # Nombre de bougies historiques
-    initial_capital: float = 10000.0
-    risk_pct:        float = 1.0       # % capital risqué par trade
-    min_confidence:  float = 40.0      # Seuil minimum confiance
+    lookback_bars:   int   = Field(500, ge=100, le=10000)  # Nombre de bougies historiques
+    initial_capital: float = Field(10000.0, gt=0)
+    risk_pct:        float = Field(1.0, gt=0, le=5)         # % capital risqué par trade
+    min_confidence:  float = Field(40.0, ge=0, le=100)     # Seuil minimum confiance
     strategy:        Optional[dict] = None  # Stratégie DSL dynamique (Testeur Lab)
 
 class TradeResult(BaseModel):
@@ -57,7 +57,7 @@ class TradeResult(BaseModel):
     pattern_name: Optional[str] = None
     pattern_direction: Optional[str] = None
     pattern_confluence_score: Optional[float] = None
-    pattern_confluence_tags: list[str] = []
+    pattern_confluence_tags: list[str] = Field(default_factory=list)
 
 class BacktestResult(BaseModel):
     symbol:          str
@@ -79,9 +79,9 @@ class BacktestResult(BaseModel):
     final_capital:   float
     equity_curve:    list[float]
     trade_list:      list[dict]
-    signals:         list[dict] = []
-    bar_times:       list[str] = []
-    klines:          list[dict] = []
+    signals:         list[dict] = Field(default_factory=list)
+    bar_times:       list[str] = Field(default_factory=list)
+    klines:          list[dict] = Field(default_factory=list)
     benchmark_pnl_pct: float
     outperformance_pct: float
     regime_breakdown: dict

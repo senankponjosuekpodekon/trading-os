@@ -176,7 +176,39 @@ export class Mt5Connector implements ExchangeConnector {
     }
   }
 
-  private async _getAccount(): Promise<{ margin_free: number }> {
+  async calculateRiskQuantity(
+    appSymbol: string,
+    entry: number,
+    stopLoss: number,
+    riskPct: number,
+  ): Promise<number> {
+    if (!Number.isFinite(entry) || !Number.isFinite(stopLoss) || !Number.isFinite(riskPct) || riskPct <= 0 || riskPct > 5) {
+      throw new BadRequestException('MT5: paramètres de risque invalides');
+    }
+    const symbol = await this.resolveSymbol(appSymbol);
+    const contract = await this._getContract(symbol);
+    if (!contract.tick_value || !contract.tick_size || contract.tick_value <= 0 || contract.tick_size <= 0) {
+      throw new BadRequestException('MT5: tick_value/tick_size requis pour le sizing au risque');
+    }
+    const account = await this._getAccount();
+    const riskCash = account.equity * (riskPct / 100);
+    const lossPerLot = Math.abs(entry - stopLoss) / contract.tick_size * contract.tick_value;
+    if (!(riskCash > 0) || !(lossPerLot > 0)) {
+      throw new BadRequestException('MT5: risque ou distance stop invalide');
+    }
+    const rawLots = riskCash / lossPerLot;
+    const lots = Math.floor(rawLots / contract.volume_step) * contract.volume_step;
+    const roundedLots = Number(lots.toFixed(8));
+    if (roundedLots < contract.volume_min) {
+      throw new BadRequestException('MT5: risque inférieur au volume minimum broker');
+    }
+    if (roundedLots > contract.volume_max) {
+      throw new BadRequestException('MT5: risque supérieur au volume maximum broker');
+    }
+    return roundedLots * contract.contract_size;
+  }
+
+  private async _getAccount(): Promise<{ margin_free: number; equity: number }> {
     try {
       const res = await axios.get(`${this.bridgeUrl}/account`, {
         timeout: 10000, headers: this.headers,
@@ -184,7 +216,8 @@ export class Mt5Connector implements ExchangeConnector {
       if (res.data?.error) {
         throw new ServiceUnavailableException(`MT5: compte indisponible (${res.data.error})`);
       }
-      return { margin_free: Number(res.data.margin_free) || 0 };
+      const equity = Number(res.data.equity ?? res.data.balance) || 0;
+      return { margin_free: Number(res.data.margin_free) || 0, equity };
     } catch (err: any) {
       this._rethrow(err, 'account');
     }

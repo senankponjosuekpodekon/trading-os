@@ -78,6 +78,8 @@ class XGBoostSignalScorer:
                 r for r in rows
                 if r.get("features") and r.get("outcome") in {"WIN_TP1", "WIN_TP2", "LOSS_SL"}
             ]
+            # The query is newest-first; reverse so the holdout is genuinely out-of-time.
+            clean_rows.reverse()
             sample_count = len(clean_rows)
 
             if sample_count < min_samples:
@@ -101,10 +103,18 @@ class XGBoostSignalScorer:
                     "samples": sample_count,
                 }
 
+            # Chronological holdout: the newest 20% is never used to fit the model.
+            split = max(1, min(sample_count - 1, int(sample_count * 0.8)))
+            train_matrix, train_labels = matrix[:split], labels[:split]
+            val_matrix, val_labels = matrix[split:], labels[split:]
             if _XGB_AVAILABLE and sample_count >= 50:
-                result = self._fit_xgboost(matrix, labels, feature_names)
+                result = self._fit_xgboost(train_matrix, train_labels, feature_names, val_matrix, val_labels)
             else:
-                result = fit_logistic(matrix, labels)
+                result = fit_logistic(train_matrix, train_labels)
+                if len(val_matrix):
+                    normalized = (val_matrix - result["means"]) / result["stds"]
+                    preds = 1 / (1 + np.exp(-(normalized.dot(result["weights"]) + result["bias"])))
+                    result["val_accuracy"] = float(((preds >= 0.5) == val_labels).mean())
                 result["model_type"] = "logistic"
 
             importance = self._compute_importance(result, feature_names)
@@ -201,7 +211,14 @@ class XGBoostSignalScorer:
 
     # ── Internal methods ────────────────────────────────────────────────
 
-    def _fit_xgboost(self, matrix: np.ndarray, labels: np.ndarray, feature_names: List[str]) -> Dict[str, Any]:
+    def _fit_xgboost(
+        self,
+        matrix: np.ndarray,
+        labels: np.ndarray,
+        feature_names: List[str],
+        validation_matrix: Optional[np.ndarray] = None,
+        validation_labels: Optional[np.ndarray] = None,
+    ) -> Dict[str, Any]:
         means = matrix.mean(axis=0)
         stds = matrix.std(axis=0)
         stds = np.where(stds == 0, 1.0, stds)
@@ -227,6 +244,12 @@ class XGBoostSignalScorer:
         # Serialize model to JSON
         model_json = model.save_raw("json").decode("utf-8")
 
+        val_accuracy = accuracy
+        if validation_matrix is not None and validation_labels is not None and len(validation_matrix):
+            Xval = (validation_matrix - means) / stds
+            val_preds = model.predict(xgb.DMatrix(Xval, feature_names=feature_names))
+            val_accuracy = float(((val_preds >= 0.5) == validation_labels).mean())
+
         # Feature importance
         importance_raw = model.get_score(importance_type="gain")
         # Also get logistic-style weights for fallback
@@ -241,6 +264,7 @@ class XGBoostSignalScorer:
             "means": means,
             "stds": stds,
             "accuracy": accuracy,
+            "val_accuracy": val_accuracy,
             "model_type": "xgboost",
         }
 

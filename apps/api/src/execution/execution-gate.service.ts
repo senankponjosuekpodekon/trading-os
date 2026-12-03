@@ -44,12 +44,20 @@ export class ExecutionGateService {
       return { ok: false, reason: `Signal expired at ${signal.expiresAt}` };
     }
 
-    if (!signalEntry || !sl || !tp1) {
+    if (
+      signalEntry == null || sl == null || tp1 == null ||
+      !Number.isFinite(signalEntry) || !Number.isFinite(sl) || !Number.isFinite(tp1) ||
+      signalEntry <= 0 || sl <= 0 || tp1 <= 0
+    ) {
       this.logger.warn(
-        `GATE SKIP [MISSING_DATA] signal=${signal.id} ` +
+        `GATE REJECT [MISSING_DATA] signal=${signal.id} ` +
         `entry=${signalEntry} sl=${sl} tp1=${tp1} type=${portfolioType}`,
       );
-      return { ok: true };
+      return { ok: false, reason: 'Signal requires finite positive entry, stop loss and take profit' };
+    }
+
+    if (isBuy ? !(sl < signalEntry && tp1 > signalEntry) : !(sl > signalEntry && tp1 < signalEntry)) {
+      return { ok: false, reason: 'Signal stop loss/take profit are inconsistent with direction' };
     }
 
     // 2. Compute entry zone from SL, TP1, MIN_RR
