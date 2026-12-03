@@ -89,6 +89,28 @@ export class ExecutionService {
       }
     }
 
+    const idempotencyKey = dto.idempotencyKey ?? (
+      dto.signalId && dto.portfolioId ? `signal:${dto.portfolioId}:${dto.signalId}` : undefined
+    );
+    let attempt: any = null;
+    if (idempotencyKey) {
+      try {
+        attempt = await this.prisma.executionAttempt.create({
+          data: {
+            idempotencyKey,
+            signalId: dto.signalId,
+            portfolioId: dto.portfolioId,
+            connectionId: dto.connectionId,
+          },
+        });
+      } catch (err: any) {
+        if (err?.code !== 'P2002') throw err;
+        const existing = await this.prisma.executionAttempt.findUnique({ where: { idempotencyKey } });
+        if (existing?.status === 'FILLED' && existing.result) return existing.result;
+        throw new ConflictException('ORDER_ALREADY_IN_PROGRESS_OR_UNKNOWN');
+      }
+    }
+
     this.logger.log(`Executing order: user=${userId} exchange=${creds.exchange} symbol=${dto.symbol} side=${dto.side} type=${dto.type} qty=${dto.quantity}`);
 
     let result;
@@ -106,10 +128,38 @@ export class ExecutionService {
       });
     } catch (err: any) {
       await this.exchangeConnections.markValidated(userId, dto.connectionId, false, err?.message);
+      if (attempt) {
+        const status = err?.getStatus?.() ?? err?.response?.status ?? err?.status;
+        await this.prisma.executionAttempt.update({
+          where: { idempotencyKey: attempt.idempotencyKey },
+          data: { status: status != null && status < 500 ? 'FAILED' : 'UNKNOWN' },
+        });
+      }
       throw err;
     }
 
     await this.exchangeConnections.markValidated(userId, dto.connectionId, true);
+
+    const response = {
+      success: true,
+      exchange: creds.exchange,
+      orderId: result.orderId,
+      symbol: result.symbol,
+      side: result.side,
+      type: result.type,
+      status: result.status,
+      executedQty: result.executedQty,
+      avgPrice: result.avgPrice,
+      transactTime: result.transactTime,
+      ...(result.raw?.ticket && { manualTicket: result.raw.ticket }),
+      ...(result.raw?.brokerInstructions && { brokerInstructions: result.raw.brokerInstructions }),
+    };
+    if (attempt) {
+      await this.prisma.executionAttempt.update({
+        where: { idempotencyKey: attempt.idempotencyKey },
+        data: { status: 'FILLED', brokerOrderId: String(result.orderId), result: response as any },
+      });
+    }
 
     await this.prisma.auditLog.create({
       data: {
@@ -137,20 +187,7 @@ export class ExecutionService {
 
     this.logger.log(`Order executed: exchange=${creds.exchange} orderId=${result.orderId} status=${result.status}`);
 
-    return {
-      success: true,
-      exchange: creds.exchange,
-      orderId: result.orderId,
-      symbol: result.symbol,
-      side: result.side,
-      type: result.type,
-      status: result.status,
-      executedQty: result.executedQty,
-      avgPrice: result.avgPrice,
-      transactTime: result.transactTime,
-      ...(result.raw?.ticket && { manualTicket: result.raw.ticket }),
-      ...(result.raw?.brokerInstructions && { brokerInstructions: result.raw.brokerInstructions }),
-    };
+    return response;
   }
 
   private async _estimateFillPrice(symbol: string, connector: any, creds: any): Promise<number | null> {

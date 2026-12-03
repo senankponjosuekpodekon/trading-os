@@ -11,9 +11,10 @@ import { AutoExecScheduler } from './auto-exec.scheduler';
 import { ExchangeConnectionsModule } from '../exchange-connections/exchange-connections.module';
 import { PositionsModule } from '../positions/positions.module';
 import { ConfigModule } from '@nestjs/config';
+import { SystemSettingsModule } from '../system-settings/system-settings.module';
 
 @Module({
-  imports: [ExchangeConnectionsModule, PositionsModule, ConfigModule],
+  imports: [ExchangeConnectionsModule, PositionsModule, ConfigModule, SystemSettingsModule],
   controllers: [ExecutionController],
   providers: [ExecutionService, ExecutionGateService, BinanceConnector, DerivConnector, BrvmConnector, OandaConnector, Mt5Connector, AutoExecScheduler],
   exports: [ExecutionService, ExecutionGateService],

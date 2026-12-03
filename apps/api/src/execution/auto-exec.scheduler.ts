@@ -4,6 +4,7 @@ import { PrismaSystemService } from '../prisma/prisma.service';
 import { rlsContext } from '../prisma/rls-context';
 import { ExecutionService } from './execution.service';
 import { Mt5Connector } from './mt5.connector';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { OrderSide, OrderType } from './dto/execute-order.dto';
 
 /**
@@ -42,13 +43,12 @@ export class AutoExecScheduler {
   private readonly pullbackBelow = parseFloat(process.env.AUTOEXEC_PULLBACK_BELOW ?? '85');
 
   private attempted = new Set<string>();
-  private dailyCount = 0;
-  private dailyDate = '';
 
   constructor(
     private readonly prisma: PrismaSystemService,
     private readonly execution: ExecutionService,
     private readonly mt5: Mt5Connector,
+    private readonly settings: SystemSettingsService,
   ) {}
 
   // Toutes les 30s : un signal peut être fermé par le tracker en <2min
@@ -70,12 +70,14 @@ export class AutoExecScheduler {
   }
 
   private async _run() {
-    const today = new Date().toISOString().slice(0, 10);
-    if (today !== this.dailyDate) {
-      this.dailyDate = today;
-      this.dailyCount = 0;
+    // Kill-switch persisté, fail-closed : vérifié à chaque run ET juste
+    // avant chaque ordre — un arrêt admin prend effet en <30s, même en
+    // plein milieu d'un run.
+    const ks = await this.settings.getKillSwitch();
+    if (ks.disabled) {
+      this.logger.warn(`autoexec: kill-switch actif (${ks.reason ?? 'no reason'}) — run ignoré`);
+      return;
     }
-    if (this.dailyCount >= this.maxDaily) return;
 
     // Compte broker unique → une seule connexion d'exécution.
     const conn = await this.prisma.exchangeConnection.findFirst({
@@ -84,6 +86,16 @@ export class AutoExecScheduler {
       orderBy: { createdAt: 'asc' },
     });
     if (!conn) return;
+
+    // Cap journalier durable : compté sur les fills réellement persistés
+    // (execution_attempts), pas en mémoire — survit aux restarts et aux
+    // instances multiples.
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    let dailyCount = await this.prisma.executionAttempt.count({
+      where: { connectionId: conn.id, status: 'FILLED', createdAt: { gte: dayStart } },
+    });
+    if (dailyCount >= this.maxDaily) return;
 
     const portfolio = await this.prisma.portfolio.findFirst({
       where: { userId: conn.userId, type: 'LIVE' },
@@ -118,7 +130,7 @@ export class AutoExecScheduler {
     });
 
     for (const s of signals) {
-      if (this.dailyCount >= this.maxDaily) break;
+      if (dailyCount >= this.maxDaily) break;
       if (this.attempted.has(s.id)) continue;
 
       const meta = (s.metadata ?? {}) as Record<string, any>;
@@ -223,11 +235,17 @@ export class AutoExecScheduler {
           }),
         );
         this.attempted.add(s.id);
-        this.dailyCount++;
+        dailyCount++;
+        // Kill-switch revérifié juste avant l'ordre suivant.
+        const ksNow = await this.settings.getKillSwitch();
+        if (ksNow.disabled) {
+          this.logger.warn('autoexec: kill-switch activé pendant le run — arrêt immédiat');
+          break;
+        }
         openSymbols.add(mt5Symbol);
         this.logger.log(
           `autoexec FILLED: ${s.signal} ${s.asset.symbol} qty=${quantity} ` +
-          `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${this.dailyCount}/${this.maxDaily})`,
+          `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${dailyCount}/${this.maxDaily})`,
         );
         void this._markAutoexec(s.id, 'FILLED', `order=${res.orderId ?? 'n/a'}`);
       } catch (err: any) {
