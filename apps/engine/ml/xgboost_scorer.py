@@ -104,9 +104,31 @@ class XGBoostSignalScorer:
                 }
 
             # Chronological holdout: the newest 20% is never used to fit the model.
+            # updated_at is the closest durable outcome-attachment timestamp. A
+            # training row whose outcome was resolved after the validation cutoff
+            # is excluded, otherwise future information leaks through its label.
             split = max(1, min(sample_count - 1, int(sample_count * 0.8)))
-            train_matrix, train_labels = matrix[:split], labels[:split]
-            val_matrix, val_labels = matrix[split:], labels[split:]
+            val_rows = clean_rows[split:]
+            train_rows = clean_rows[:split]
+            val_cutoff = next((r.get("created_at") for r in val_rows if r.get("created_at") is not None), None)
+            if val_cutoff is not None:
+                train_rows = [
+                    r for r in train_rows
+                    if r.get("updated_at") is None or r.get("updated_at") < val_cutoff
+                ]
+            if len(train_rows) < max(10, int(min_samples * 0.5)):
+                return {
+                    "trained": False,
+                    "reason": "not_enough_leakage_free_samples",
+                    "samples": len(train_rows),
+                    "required": min_samples,
+                }
+            train_matrix, train_labels, _ = self._build_matrix(train_rows)
+            val_matrix, val_labels, _ = self._build_matrix(val_rows)
+            # Refit matrices on the training-derived feature universe so rows that
+            # only appear in validation do not silently introduce unknown features.
+            train_matrix, train_labels, feature_names = self._align_feature_universe(train_rows)
+            val_matrix, val_labels, _ = self._build_matrix_with_names(val_rows, feature_names)
             if _XGB_AVAILABLE and sample_count >= 50:
                 result = self._fit_xgboost(train_matrix, train_labels, feature_names, val_matrix, val_labels)
             else:
@@ -303,6 +325,21 @@ class XGBoostSignalScorer:
                     matrix[i, j] = value
         return matrix, np.array(labels, dtype=np.float32), feature_names
 
+    def _align_feature_universe(self, dataset: Sequence[Dict[str, Any]]) -> tuple[np.ndarray, np.ndarray, List[str]]:
+        return self._build_matrix(dataset)
+
+    def _build_matrix_with_names(self, dataset: Sequence[Dict[str, Any]], feature_names: List[str]) -> tuple[np.ndarray, np.ndarray, List[str]]:
+        matrix = np.zeros((len(dataset), len(feature_names)), dtype=np.float32)
+        labels = np.zeros(len(dataset), dtype=np.float32)
+        for i, row in enumerate(dataset):
+            flat = _flatten_features(row["features"])
+            labels[i] = 1 if row["outcome"] in {"WIN_TP1", "WIN_TP2"} else 0
+            for j, key in enumerate(feature_names):
+                value = flat.get(key)
+                if value is not None:
+                    matrix[i, j] = value
+        return matrix, labels, feature_names
+
     def _build_vector(self, features: Dict[str, Any], feature_names: List[str]) -> np.ndarray:
         flat = _flatten_features(features)
         vector = np.zeros(len(feature_names), dtype=np.float32)
@@ -334,7 +371,8 @@ class XGBoostSignalScorer:
 
         query = f"""
             SELECT sf.features_json, sf.outcome, sf.pnl, sf.signal_type,
-                   sf.confidence, sf.timeframe, sf.market, sf.symbol
+                   sf.confidence, sf.timeframe, sf.market, sf.symbol,
+                   sf.created_at, sf.updated_at
             FROM signal_features sf
             WHERE {' AND '.join(clauses)}
             ORDER BY sf.created_at DESC
@@ -362,6 +400,8 @@ class XGBoostSignalScorer:
                 "timeframe": row["timeframe"],
                 "direction": row.get("signal_type"),
                 "confidence": row.get("confidence"),
+                "created_at": row.get("created_at"),
+                "updated_at": row.get("updated_at"),
             })
         return dataset
 
