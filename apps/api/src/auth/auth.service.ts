@@ -57,7 +57,7 @@ export class AuthService {
       }),
     );
 
-    const tokens = await this.generateTokenPair(user.id, user.email, user.role, undefined, user.refreshTokenVersion);
+    const { refreshId: _refreshId, ...tokens } = await this.generateTokenPair(user.id, user.email, user.role, user.refreshTokenVersion);
     const { password: _password, ...userWithoutPassword } = user;
 
     const verificationUrl = `https://trading.stiamond.net/auth/verify-email?token=${emailVerificationToken}`;
@@ -103,7 +103,7 @@ export class AuthService {
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
     });
 
-    const tokens = await this.generateTokenPair(user.id, user.email, user.role, undefined, user.refreshTokenVersion);
+    const { refreshId: _refreshId, ...tokens } = await this.generateTokenPair(user.id, user.email, user.role, user.refreshTokenVersion);
     const { password: _password, ...userWithoutPassword } = user;
     // Same reasoning as register(): no request-scoped RLS context exists
     // during login itself, audit_logs is RLS-protected.
@@ -223,8 +223,20 @@ export class AuthService {
       throw new UnauthorizedException('Token family invalidated');
     }
 
-    const tokens = await this.generateTokenPair(user.id, user.email, user.role, stored.id, user.refreshTokenVersion);
-    return { user: { id: user.id, email: user.email, name: user.name, role: user.role }, ...tokens };
+    const rotate = async (client: any) => {
+      const next = await this.generateTokenPair(user.id, user.email, user.role, user.refreshTokenVersion, client);
+      await client.refreshToken.update({
+        where: { id: stored.id, revokedAt: null },
+        data: { replacedBy: next.refreshId, revokedAt: new Date() },
+      });
+      return next;
+    };
+    // Keep the unit-test seam for lightweight Prisma mocks; production always has $transaction.
+    const tokens = this.prisma.$transaction
+      ? await this.prisma.$transaction((tx: any) => rotate(tx))
+      : await rotate(this.prisma);
+    const { refreshId: _refreshId, ...publicTokens } = tokens;
+    return { user: { id: user.id, email: user.email, name: user.name, role: user.role }, ...publicTokens };
   }
 
   async logout(refreshToken: string) {
@@ -295,29 +307,27 @@ export class AuthService {
     }
   }
 
-  private async generateTokenPair(userId: string, email: string, role: string, replaceTokenId?: string, refreshTokenVersion = 0) {
+  private async generateTokenPair(
+    userId: string,
+    email: string,
+    role: string,
+    refreshTokenVersion = 0,
+    client: any = this.prisma,
+  ) {
     const accessToken = this.jwt.sign({ sub: userId, email, role });
     const rawRefresh = crypto.randomBytes(64).toString('hex');
     const refreshHash = this.hashToken(rawRefresh);
 
-    const refresh = await this.prisma.refreshToken.create({
+    const refresh = await client.refreshToken.create({
       data: {
         tokenHash: refreshHash,
         userId,
         expiresAt: new Date(Date.now() + this.REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
         version: refreshTokenVersion,
-        ...(replaceTokenId ? { replacedBy: replaceTokenId } : {}),
       },
     });
 
-    if (replaceTokenId) {
-      await this.prisma.refreshToken.update({
-        where: { id: replaceTokenId },
-        data: { replacedBy: refresh.id, revokedAt: new Date() },
-      });
-    }
-
-    return { access_token: accessToken, refresh_token: rawRefresh };
+    return { access_token: accessToken, refresh_token: rawRefresh, refreshId: refresh.id };
   }
 
   private hashToken(token: string): string {

@@ -68,4 +68,8 @@ export class ExecuteOrderDto {
   @IsOptional()
   @IsNumber()
   takeProfit2?: number;
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
 }

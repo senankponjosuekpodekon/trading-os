@@ -4,6 +4,7 @@ import { PrismaSystemService } from '../prisma/prisma.service';
 import { rlsContext } from '../prisma/rls-context';
 import { ExecutionService } from './execution.service';
 import { Mt5Connector } from './mt5.connector';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { OrderSide, OrderType } from './dto/execute-order.dto';
 
 /**
@@ -35,20 +36,19 @@ export class AutoExecScheduler {
   private readonly minConfidence = parseFloat(process.env.AUTOEXEC_MIN_CONFIDENCE ?? '80');
   private readonly maxAgeMin = parseInt(process.env.AUTOEXEC_MAX_AGE_MIN ?? '10', 10);
   private readonly maxDaily = parseInt(process.env.AUTOEXEC_MAX_DAILY ?? '10', 10);
-  private readonly notionalUsd = parseFloat(process.env.AUTOEXEC_NOTIONAL_USD ?? '2500');
+  private readonly riskPct = parseFloat(process.env.AUTOEXEC_RISK_PCT ?? '0.25');
   // Sous ce seuil de confiance, n'exécuter qu'au niveau d'entrée du
   // signal ou mieux — le bridge ne connaît que le MARKET, donc au lieu
   // d'un LIMIT on attend le pullback (retry 30s tant que <10 min).
   private readonly pullbackBelow = parseFloat(process.env.AUTOEXEC_PULLBACK_BELOW ?? '85');
 
   private attempted = new Set<string>();
-  private dailyCount = 0;
-  private dailyDate = '';
 
   constructor(
     private readonly prisma: PrismaSystemService,
     private readonly execution: ExecutionService,
     private readonly mt5: Mt5Connector,
+    private readonly settings: SystemSettingsService,
   ) {}
 
   // Toutes les 30s : un signal peut être fermé par le tracker en <2min
@@ -70,12 +70,14 @@ export class AutoExecScheduler {
   }
 
   private async _run() {
-    const today = new Date().toISOString().slice(0, 10);
-    if (today !== this.dailyDate) {
-      this.dailyDate = today;
-      this.dailyCount = 0;
+    // Kill-switch persisté, fail-closed : vérifié à chaque run ET juste
+    // avant chaque ordre — un arrêt admin prend effet en <30s, même en
+    // plein milieu d'un run.
+    const ks = await this.settings.getKillSwitch();
+    if (ks.disabled) {
+      this.logger.warn(`autoexec: kill-switch actif (${ks.reason ?? 'no reason'}) — run ignoré`);
+      return;
     }
-    if (this.dailyCount >= this.maxDaily) return;
 
     // Compte broker unique → une seule connexion d'exécution.
     const conn = await this.prisma.exchangeConnection.findFirst({
@@ -84,6 +86,16 @@ export class AutoExecScheduler {
       orderBy: { createdAt: 'asc' },
     });
     if (!conn) return;
+
+    // Cap journalier durable : compté sur les fills réellement persistés
+    // (execution_attempts), pas en mémoire — survit aux restarts et aux
+    // instances multiples.
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    let dailyCount = await this.prisma.executionAttempt.count({
+      where: { connectionId: conn.id, status: 'FILLED', createdAt: { gte: dayStart } },
+    });
+    if (dailyCount >= this.maxDaily) return;
 
     const portfolio = await this.prisma.portfolio.findFirst({
       where: { userId: conn.userId, type: 'LIVE' },
@@ -118,7 +130,7 @@ export class AutoExecScheduler {
     });
 
     for (const s of signals) {
-      if (this.dailyCount >= this.maxDaily) break;
+      if (dailyCount >= this.maxDaily) break;
       if (this.attempted.has(s.id)) continue;
 
       const meta = (s.metadata ?? {}) as Record<string, any>;
@@ -162,13 +174,15 @@ export class AutoExecScheduler {
       }
 
       const entry = Number(s.entryPrice);
-      if (!entry || entry <= 0) continue;
-      const quantity = +(this.notionalUsd / entry).toFixed(8);
-      if (quantity <= 0) continue;
-
-      // Pullback gate : conf < seuil → on ne poursuit pas un prix déjà
-      // parti au-delà de l'entrée (chasing = fill moins bon, SL plus
-      // proche). Non marqué attempted → retenté au prochain run.
+      const stopLoss = Number(s.stopLoss);
+      if (!entry || entry <= 0 || !stopLoss || stopLoss <= 0) {
+        this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'rejected', 'entry/SL absent ou invalide');
+        continue;
+      }
+      // Pullback gate AVANT le sizing : une quote runaway ne doit pas
+      // transformer une attente de pullback en rejet définitif. Non marqué
+      // attempted → retenté au prochain run tant que le signal est éligible.
       if (s.confidence < this.pullbackBelow) {
         const mid = await this.mt5.getTickerPrice('', '', s.asset.symbol).catch(() => null);
         if (mid != null) {
@@ -182,6 +196,32 @@ export class AutoExecScheduler {
             continue;
           }
         }
+      }
+
+      let quantity: number;
+      try {
+        quantity = await this.mt5.calculateRiskQuantity(s.asset.symbol, entry, stopLoss, this.riskPct, s.signal as 'BUY' | 'SELL');
+      } catch (err: any) {
+        // Les erreurs de transport/cotation (bridge down, tick indisponible)
+        // sont retriables — seuls les rejets métier (4xx) sont définitifs.
+        const status = err?.getStatus?.() ?? err?.response?.status ?? err?.status;
+        const retriable = status == null || status >= 500;
+        if (!retriable) this.attempted.add(s.id);
+        void this._markAutoexec(
+          s.id,
+          retriable ? 'retry-l8r' : 'rejected',
+          `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`,
+        );
+        continue;
+      }
+      if (!Number.isFinite(quantity) || quantity <= 0) continue;
+
+      // Kill-switch revérifié juste avant l'ordre — pas après : un arrêt
+      // d'urgence doit bloquer l'ordre en préparation, pas seulement le suivant.
+      const ksBefore = await this.settings.getKillSwitch();
+      if (ksBefore.disabled) {
+        this.logger.warn('autoexec: kill-switch activé pendant le run — arrêt immédiat');
+        break;
       }
 
       try {
@@ -198,16 +238,16 @@ export class AutoExecScheduler {
             quantity,
             signalId: s.id,
             portfolioId: portfolio.id,
-            stopLoss: s.stopLoss != null ? Number(s.stopLoss) : undefined,
+            stopLoss,
             takeProfit: s.takeProfit1 != null ? Number(s.takeProfit1) : undefined,
           }),
         );
         this.attempted.add(s.id);
-        this.dailyCount++;
+        dailyCount++;
         openSymbols.add(mt5Symbol);
         this.logger.log(
           `autoexec FILLED: ${s.signal} ${s.asset.symbol} qty=${quantity} ` +
-          `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${this.dailyCount}/${this.maxDaily})`,
+          `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${dailyCount}/${this.maxDaily})`,
         );
         void this._markAutoexec(s.id, 'FILLED', `order=${res.orderId ?? 'n/a'}`);
       } catch (err: any) {

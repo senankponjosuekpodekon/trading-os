@@ -49,6 +49,37 @@ export class SystemSettingsService {
     return next;
   }
 
+  /**
+   * Kill-switch execution live — persisté en DB, fail-closed sur erreur.
+   * Toute valeur truthy de `disabled` bloque tout nouvel ordre automatique.
+   */
+  async getKillSwitch(): Promise<{ disabled: boolean; reason?: string }> {
+    try {
+      const row = await this.prisma.systemSetting.findUnique({ where: { key: 'execution_kill_switch' } });
+      if (!row) return { disabled: false };
+      const value = (row.value ?? {}) as { disabled?: boolean; reason?: string };
+      return { disabled: value.disabled === true, reason: value.reason };
+    } catch {
+      // Fail-closed : impossible de prouver que le trading est autorisé.
+      return { disabled: true, reason: 'kill-switch unreadable' };
+    }
+  }
+
+  async setKillSwitch(disabled: boolean | undefined, updatedBy: string, reason?: string) {
+    // Un PATCH qui ne fournit que la raison ne doit pas reprendre le trading :
+    // `disabled` omis conserve l'état courant — la reprise exige un false explicite.
+    if (disabled === undefined) {
+      const current = await this.getKillSwitch();
+      disabled = current.disabled;
+    }
+    await this.prisma.systemSetting.upsert({
+      where: { key: 'execution_kill_switch' },
+      create: { key: 'execution_kill_switch', value: { disabled, reason } as any, updatedBy },
+      update: { value: { disabled, reason } as any, updatedBy },
+    });
+    return { disabled, reason };
+  }
+
   async getPollingConfig(): Promise<PollingConfig> {
     const row = await this.prisma.systemSetting.findUnique({ where: { key: POLLING_CONFIG_KEY } });
     if (!row) return DEFAULT_POLLING_CONFIG;

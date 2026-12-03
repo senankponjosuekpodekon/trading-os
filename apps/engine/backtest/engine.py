@@ -53,7 +53,13 @@ class BacktestEngine:
         candles must have columns: time, open, high, low, close, volume
         time as int timestamp (ms or s) is expected.
         """
-        self.candles = candles.copy()
+        required = {"time", "open", "high", "low", "close"}
+        missing = required - set(candles.columns)
+        if missing:
+            raise ValueError(f"Missing candle columns: {sorted(missing)}")
+        if initial_capital <= 0 or fee_pct < 0 or slippage_pct < 0:
+            raise ValueError("Capital and trading costs must be non-negative; capital must be positive")
+        self.candles = candles.sort_values("time").reset_index(drop=True).copy()
         self.initial_capital = initial_capital
         self.fee_pct = fee_pct
         self.slippage_pct = slippage_pct
@@ -76,15 +82,20 @@ class BacktestEngine:
         hold_bars: how many bars to hold before closing at market
         stop_loss_pct: optional stop-loss as fraction (e.g. 0.05 for 5%)
         """
+        if hold_bars < 1:
+            raise ValueError("hold_bars must be >= 1")
         trades: List[Trade] = []
         n = len(self.candles)
+        next_available = -1
+        equity_before = self.initial_capital
 
-        for idx, side in signals:
-            if idx < 0 or idx >= n - 1:
+        for idx, side in sorted(signals, key=lambda item: item[0]):
+            if idx < next_available or idx < 0 or idx >= n - 1:
                 continue
 
             entry_price = self._price_at(idx, "entry")
             exit_idx = min(idx + hold_bars, n - 1)
+            stop_price = None
 
             # Walk forward to find stop or target bar
             for j in range(idx + 1, exit_idx + 1):
@@ -94,12 +105,16 @@ class BacktestEngine:
                 if stop_loss_pct is not None:
                     if side == "long" and low <= entry_price * (1 - stop_loss_pct):
                         exit_idx = j
+                        stop_price = entry_price * (1 - stop_loss_pct)
                         break
                     if side == "short" and high >= entry_price * (1 + stop_loss_pct):
                         exit_idx = j
+                        stop_price = entry_price * (1 + stop_loss_pct)
                         break
 
-            exit_price = self._price_at(exit_idx, "exit")
+            exit_price = stop_price if stop_price is not None else float(self.candles.iloc[exit_idx]["close"])
+            if stop_price is None:
+                exit_price *= 1 - self.slippage_pct if side == "long" else 1 + self.slippage_pct
 
             # Apply fees both sides
             if side == "long":
@@ -107,7 +122,10 @@ class BacktestEngine:
             else:
                 gross_pnl = (entry_price - exit_price) / entry_price
 
-            pnl = gross_pnl - (2 * self.fee_pct) - (2 * self.slippage_pct)
+            pnl = gross_pnl - (2 * self.fee_pct)
+            pnl_usd = equity_before * pnl
+            equity_before *= 1 + pnl
+            next_available = exit_idx + 1
 
             trades.append(
                 Trade(
@@ -117,7 +135,7 @@ class BacktestEngine:
                     entry_price=entry_price,
                     exit_price=exit_price,
                     pnl_pct=round(pnl * 100, 4),
-                    pnl_usd=round(self.initial_capital * pnl, 2),
+                    pnl_usd=round(pnl_usd, 2),
                     result="win" if pnl > 0 else "loss" if pnl < 0 else "breakeven",
                 )
             )

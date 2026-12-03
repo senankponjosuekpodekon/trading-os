@@ -24,7 +24,7 @@ _PRODUCTION = os.getenv("ENVIRONMENT", os.getenv("NODE_ENV", "")).strip().lower(
 
 
 async def _ws_auth(websocket: WebSocket) -> bool:
-    """Vérifie X-Engine-Key (header ou ?key=) avant d'accepter la connexion.
+    """Vérifie X-Engine-Key dans le header avant d'accepter la connexion.
 
     Les clients WS ne passent pas par EngineAuthMiddleware (les upgrades sont
     exemptés) — chaque endpoint doit donc s'authentifier lui-même. En dev sans
@@ -36,7 +36,8 @@ async def _ws_auth(websocket: WebSocket) -> bool:
             await websocket.close(code=1008)
             return False
         return True
-    provided = websocket.headers.get("x-engine-key") or websocket.query_params.get("key", "")
+    # Never accept the shared engine key in the URL: proxies and access logs retain query strings.
+    provided = websocket.headers.get("x-engine-key", "")
     if not provided or not secrets.compare_digest(provided, _ENGINE_KEY):
         logger.warning("ws_auth_rejected", path=websocket.url.path)
         await websocket.close(code=1008)

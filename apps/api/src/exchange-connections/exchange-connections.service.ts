@@ -114,8 +114,7 @@ export class ExchangeConnectionsService {
     await this.prisma.exchangeConnection.update({
       where: { id, userId },
       data: {
-        lastValidAt: new Date(),
-        lastError: success ? null : (error ?? 'Validation failed'),
+        ...(success ? { lastValidAt: new Date(), lastError: null } : { lastError: error ?? 'Validation failed' }),
       },
     });
   }
