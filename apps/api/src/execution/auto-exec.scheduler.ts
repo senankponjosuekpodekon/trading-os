@@ -168,19 +168,9 @@ export class AutoExecScheduler {
         void this._markAutoexec(s.id, 'rejected', 'entry/SL absent ou invalide');
         continue;
       }
-      let quantity: number;
-      try {
-        quantity = await this.mt5.calculateRiskQuantity(s.asset.symbol, entry, stopLoss, this.riskPct, s.signal as 'BUY' | 'SELL');
-      } catch (err: any) {
-        this.attempted.add(s.id);
-        void this._markAutoexec(s.id, 'rejected', `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`);
-        continue;
-      }
-      if (!Number.isFinite(quantity) || quantity <= 0) continue;
-
-      // Pullback gate : conf < seuil → on ne poursuit pas un prix déjà
-      // parti au-delà de l'entrée (chasing = fill moins bon, SL plus
-      // proche). Non marqué attempted → retenté au prochain run.
+      // Pullback gate AVANT le sizing : une quote runaway ne doit pas
+      // transformer une attente de pullback en rejet définitif. Non marqué
+      // attempted → retenté au prochain run tant que le signal est éligible.
       if (s.confidence < this.pullbackBelow) {
         const mid = await this.mt5.getTickerPrice('', '', s.asset.symbol).catch(() => null);
         if (mid != null) {
@@ -195,6 +185,24 @@ export class AutoExecScheduler {
           }
         }
       }
+
+      let quantity: number;
+      try {
+        quantity = await this.mt5.calculateRiskQuantity(s.asset.symbol, entry, stopLoss, this.riskPct, s.signal as 'BUY' | 'SELL');
+      } catch (err: any) {
+        // Les erreurs de transport/cotation (bridge down, tick indisponible)
+        // sont retriables — seuls les rejets métier (4xx) sont définitifs.
+        const status = err?.getStatus?.() ?? err?.response?.status ?? err?.status;
+        const retriable = status == null || status >= 500;
+        if (!retriable) this.attempted.add(s.id);
+        void this._markAutoexec(
+          s.id,
+          retriable ? 'retry-l8r' : 'rejected',
+          `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`,
+        );
+        continue;
+      }
+      if (!Number.isFinite(quantity) || quantity <= 0) continue;
 
       try {
         // executeOrder passe par PrismaService (RLS) : sans contexte ALS,
