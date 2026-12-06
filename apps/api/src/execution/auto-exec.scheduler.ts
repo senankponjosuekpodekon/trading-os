@@ -4,6 +4,7 @@ import { PrismaSystemService } from '../prisma/prisma.service';
 import { rlsContext } from '../prisma/rls-context';
 import { ExecutionService } from './execution.service';
 import { Mt5Connector } from './mt5.connector';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { OrderSide, OrderType } from './dto/execute-order.dto';
 
@@ -43,12 +44,16 @@ export class AutoExecScheduler {
   private readonly pullbackBelow = parseFloat(process.env.AUTOEXEC_PULLBACK_BELOW ?? '85');
 
   private attempted = new Set<string>();
+  // retry-l8r notifié une fois par signal (mémoire) — sinon spam 30s
+  // pendant toute la fenêtre d'éligibilité.
+  private retryNotified = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaSystemService,
     private readonly execution: ExecutionService,
     private readonly mt5: Mt5Connector,
     private readonly settings: SystemSettingsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // Toutes les 30s : un signal peut être fermé par le tracker en <2min
@@ -142,6 +147,9 @@ export class AutoExecScheduler {
         this.logger.debug(`autoexec skip ${s.asset.symbol} : ${reason}`);
         this.attempted.add(s.id);
         void this._markAutoexec(s.id, 'skip', reason.trim());
+        this._notify(conn.userId, 'ALERT', `Signal non exécuté — ${s.asset.symbol}`,
+          `${s.signal} conf=${s.confidence} ignoré : ${reason.trim()}`,
+          { signalId: s.id, symbol: s.asset.symbol, outcome: 'skip', reason: reason.trim() });
         continue;
       }
 
@@ -155,11 +163,17 @@ export class AutoExecScheduler {
         this.logger.debug(`autoexec skip ${s.asset.symbol} : symbole absent de Deriv`);
         this.attempted.add(s.id);
         void this._markAutoexec(s.id, 'skip', 'symbole absent de Deriv');
+        this._notify(conn.userId, 'ALERT', `Signal non exécuté — ${s.asset.symbol}`,
+          `${s.signal} conf=${s.confidence} ignoré : symbole absent de Deriv`,
+          { signalId: s.id, symbol: s.asset.symbol, outcome: 'skip' });
         continue;
       }
       if (openSymbols.has(mt5Symbol)) {
         this.attempted.add(s.id);
         void this._markAutoexec(s.id, 'skip', `position ${mt5Symbol} déjà ouverte`);
+        this._notify(conn.userId, 'ALERT', `Signal non exécuté — ${s.asset.symbol}`,
+          `${s.signal} conf=${s.confidence} ignoré : position ${mt5Symbol} déjà ouverte sur le compte`,
+          { signalId: s.id, symbol: s.asset.symbol, outcome: 'skip' });
         continue;
       }
 
@@ -207,11 +221,13 @@ export class AutoExecScheduler {
         const status = err?.getStatus?.() ?? err?.response?.status ?? err?.status;
         const retriable = status == null || status >= 500;
         if (!retriable) this.attempted.add(s.id);
-        void this._markAutoexec(
-          s.id,
-          retriable ? 'retry-l8r' : 'rejected',
-          `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`,
-        );
+        const sReason = `risk sizing: ${String(err?.message ?? '').slice(0, 120)}`;
+        void this._markAutoexec(s.id, retriable ? 'retry-l8r' : 'rejected', sReason);
+        if (!retriable) {
+          this._notify(conn.userId, 'ALERT', `Ordre MT5 rejeté — ${s.asset.symbol}`,
+            `${s.signal} conf=${s.confidence} : ${sReason}`,
+            { signalId: s.id, symbol: s.asset.symbol, outcome: 'rejected', reason: sReason });
+        }
         continue;
       }
       if (!Number.isFinite(quantity) || quantity <= 0) continue;
@@ -250,19 +266,29 @@ export class AutoExecScheduler {
           `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${dailyCount}/${this.maxDaily})`,
         );
         void this._markAutoexec(s.id, 'FILLED', `order=${res.orderId ?? 'n/a'}`);
+        this._notify(conn.userId, 'POSITION', `Ordre MT5 exécuté — ${s.asset.symbol}`,
+          `${s.signal} qty=${quantity} conf=${s.confidence} → order ${res.orderId ?? 'n/a'} ` +
+          `(fill ≈ ${res.avgPrice ?? '?'}) (${dailyCount}/${this.maxDaily} aujourd'hui)`,
+          { signalId: s.id, symbol: s.asset.symbol, outcome: 'FILLED', orderId: res.orderId, avgPrice: res.avgPrice });
       } catch (err: any) {
         const status = err?.response?.status ?? err?.status;
         const retriable = status == null || status >= 500;
         if (!retriable) this.attempted.add(s.id); // rejet métier définitif
+        const reason = String(err?.message ?? '').slice(0, 160);
         this.logger.warn(
-          `autoexec ${retriable ? 'retry-l8r' : 'rejected'} ${s.asset.symbol} ${s.signal}: ` +
-          `${err?.message?.slice(0, 160)}`,
+          `autoexec ${retriable ? 'retry-l8r' : 'rejected'} ${s.asset.symbol} ${s.signal}: ${reason}`,
         );
-        void this._markAutoexec(
-          s.id,
-          retriable ? 'retry-l8r' : 'rejected',
-          String(err?.message ?? '').slice(0, 160),
-        );
+        void this._markAutoexec(s.id, retriable ? 'retry-l8r' : 'rejected', reason);
+        if (!retriable) {
+          this._notify(conn.userId, 'ALERT', `Ordre MT5 rejeté — ${s.asset.symbol}`,
+            `${s.signal} conf=${s.confidence} : ${reason}`,
+            { signalId: s.id, symbol: s.asset.symbol, outcome: 'rejected', reason });
+        } else if (!this.retryNotified.has(s.id)) {
+          this.retryNotified.add(s.id);
+          this._notify(conn.userId, 'ALERT', `Ordre MT5 en attente — ${s.asset.symbol}`,
+            `${s.signal} conf=${s.confidence} : erreur transport (${reason}) — retentative dans la fenêtre`,
+            { signalId: s.id, symbol: s.asset.symbol, outcome: 'retry-l8r', reason });
+        }
       }
     }
 
@@ -294,6 +320,16 @@ export class AutoExecScheduler {
       });
     } catch (e: any) {
       this.logger.debug(`autoexec mark failed: ${e?.message?.slice(0, 80)}`);
+    }
+  }
+
+  /** Alerte utilisateur sur l'outcome MT5 — notification persistée +
+   *  stream SSE. Fire-and-forget : une notif qui échoue ne casse pas le run. */
+  private _notify(userId: string, type: 'POSITION' | 'ALERT', title: string, message: string, data?: Record<string, any>) {
+    try {
+      this.notifications.push({ userId, type, title, message, data });
+    } catch (e: any) {
+      this.logger.debug(`autoexec notify failed: ${e?.message?.slice(0, 80)}`);
     }
   }
 }
