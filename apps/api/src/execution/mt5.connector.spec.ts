@@ -71,6 +71,8 @@ describe('Mt5Connector', () => {
       expect(result.raw?.mt5_symbol).toBe('EURUSD');
       expect(result.raw?.lots).toBe(0.1);
       expect(result.raw?.reconciled).toBe(false);
+      // executedQty en unités de base : 0.1 lot × 100000 contract_size
+      expect(result.executedQty).toBe('10000');
 
       const [url, body, opts] = mockedAxios.post.mock.calls[0];
       expect(url).toBe('http://localhost:5555/order');
@@ -137,17 +139,20 @@ describe('Mt5Connector', () => {
         data: {
           items: [{
             ticket: '777', order: '888', position_id: '999', magic: '20261118',
-            type: 0, symbol: 'EURUSD', volume: 0.1, price: 1.0801,
+            type: 0, entry: 0, symbol: 'EURUSD', volume: 0.1, price: 1.0801,
             time_msc: now - 1000,
           }],
         },
       });
+      // _reconcileFill re-fetch le contrat pour convertir lots → unités
+      mockedAxios.get.mockResolvedValueOnce({ data: CONTRACT });
       const result = await connector.placeOrder('x', 'y', {
         symbol: 'EUR/USD', side: 'BUY', type: 'MARKET', quantity: 10000,
       });
       expect(result.status).toBe('FILLED');
       expect(result.raw?.reconciled).toBe(true);
       expect(result.orderId).toBe('888');
+      expect(result.executedQty).toBe('10000');
     });
 
     it('does not reconcile deals from another symbol or magic', async () => {

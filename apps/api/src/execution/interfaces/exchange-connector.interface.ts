@@ -21,6 +21,7 @@ export interface OrderResult {
   avgPrice: string;
   transactTime: number;
   exchange: ExchangeName;
+  positionId?: string;
   raw?: any;
 }
 

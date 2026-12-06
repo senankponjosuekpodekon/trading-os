@@ -414,6 +414,26 @@ model Position {
   @@map("positions")
 }
 
+// Durable broker intent/fill ledger. One idempotency key maps to one attempt.
+model ExecutionAttempt {
+  idempotencyKey String   @id @map("idempotency_key")
+  signalId      String?  @map("signal_id")
+  portfolioId   String?  @map("portfolio_id")
+  connectionId  String   @map("connection_id")
+  symbol        String?
+  side          String?
+  quantity      Float?
+  status        String   @default("PENDING")
+  brokerOrderId String?  @map("broker_order_id")
+  result        Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([signalId, portfolioId])
+  @@map("execution_attempts")
+}
+
 // ─── SIGNAL LOG (calibration pipeline) ──────────────────────
 // Enregistre chaque signal généré avec tous ses sous-scores,
 // puis met à jour l'outcome réel quand TP/SL est touché.

@@ -53,10 +53,11 @@ describe('ExecutionGateService', () => {
       expect(result.reason).toContain('expired');
     });
 
-    it('skips when missing entry/SL/TP', () => {
+    it('rejects when missing entry/SL/TP', () => {
       const sig = { ...baseSignal, entryPrice: null, stopLoss: null, takeProfit1: null };
       const result = service.validateExecutionGate(sig as any, 100, 'PAPER');
-      expect(result.ok).toBe(true);
+      expect(result.ok).toBe(false);
+      expect(result.reason).toContain('requires finite');
     });
 
     it('rejects BUY when price above entry zone', () => {

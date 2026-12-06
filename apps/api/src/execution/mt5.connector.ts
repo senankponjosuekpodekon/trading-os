@@ -83,13 +83,17 @@ export class Mt5Connector implements ExchangeConnector {
       }
 
       const ticket = d.order || d.deal || `mt5-${Date.now()}`;
+      // Convention : executedQty est en UNITÉS DE BASE partout hors du
+      // connecteur (positions.service calcule le P&L par unité). Le
+      // broker répond en lots → conversion via contract_size.
+      const executedLots = Number(d.volume ?? volume) || 0;
       return {
         orderId: String(ticket),
         symbol: params.symbol,
         side: params.side,
         type: params.type,
         status: 'FILLED',
-        executedQty: String(d.volume ?? volume),
+        executedQty: String(executedLots * contract.contract_size),
         avgPrice: String(d.price ?? 0),
         transactTime: Date.now(),
         exchange: ExchangeName.MT5,
@@ -98,6 +102,7 @@ export class Mt5Connector implements ExchangeConnector {
           mt5_deal: d.deal,
           mt5_symbol: symbol,
           lots: volume,
+          executedLots,
           riskToStop: riskToStop(volume, referencePrice, sl, contract),
           reconciled: false,
         },
@@ -116,6 +121,13 @@ export class Mt5Connector implements ExchangeConnector {
     }
   }
 
+  /** Version publique de la réconciliation par deals — utilisée par le
+   *  worker de réconciliation du ledger (executions orphelines). */
+  async findRecentFill(appSymbol: string, sentAtMs: number): Promise<OrderResult | null> {
+    const symbol = await this.resolveSymbol(appSymbol);
+    return this._reconcileFill(symbol, sentAtMs);
+  }
+
   /** Après une réponse incertaine, cherche le deal correspondant dans
    *  l'historique récent (magic trading-os + symbole). Retourne null si
    *  rien ne prouve le fill — jamais de retry automatique aveugle. */
@@ -129,21 +141,45 @@ export class Mt5Connector implements ExchangeConnector {
     });
     const items = res.data?.items;
     if (!Array.isArray(items)) return null;
-    const deal = items.find((d: any) =>
+    // Uniquement les deals d'OUVERTURE (entry IN) : sans ce filtre, un deal
+    // de clôture ou l'ordre d'un autre signal sur le même symbole serait
+    // attribué à tort à cet ordre.
+    const candidates = items.filter((d: any) =>
       d.symbol === symbol && d.magic === '20261118' &&
-      typeof d.time_msc === 'number' && d.time_msc >= sentAt - 30_000);
-    if (!deal) return null;
+      (d.entry === 0 || d.entry === 'IN') &&
+      typeof d.time_msc === 'number' && d.time_msc >= sentAt - 2_000);
+    // Split fills : MT5 peut exécuter un ordre en plusieurs deals d'ouverture
+    // partageant le même broker order id — on agrège au lieu de rejeter.
+    // En revanche des order ids distincts = vraie ambiguïté → null.
+    const orderIds = new Set(candidates.map((d: any) => String(d.order ?? d.ticket)));
+    if (orderIds.size !== 1) return null;
+    const totalVolume = candidates.reduce((acc: number, d: any) => acc + (Number(d.volume) || 0), 0);
+    const first = candidates[0];
+    const deal = totalVolume > 0 && candidates.length > 1
+      ? {
+          ...first,
+          volume: totalVolume,
+          price: candidates.reduce((acc: number, d: any) => acc + (Number(d.price) || 0) * (Number(d.volume) || 0), 0) / totalVolume,
+        }
+      : first;
+    // Convention : executedQty en UNITÉS DE BASE (le deal broker est en
+    // lots) — la clôture positions calcule le P&L par unité. Sans le
+    // contract_size, impossible de convertir → on ne réconcilie pas
+    // (le worker réessaiera plutôt que de persister un volume faux).
+    const contract = await this._getContract(symbol);
+    const dealLots = Number(deal.volume ?? 0) || 0;
     return {
       orderId: String(deal.order ?? deal.ticket),
       symbol,
       side: deal.type === 0 ? 'BUY' : 'SELL',
       type: 'MARKET',
       status: 'FILLED',
-      executedQty: String(deal.volume ?? 0),
+      executedQty: String(dealLots * contract.contract_size),
       avgPrice: String(deal.price ?? 0),
       transactTime: deal.time_msc,
       exchange: ExchangeName.MT5,
-      raw: { mt5_deal: deal.ticket, mt5_order: deal.order, reconciled: true },
+      positionId: deal.position_id != null ? String(deal.position_id) : undefined,
+      raw: { mt5_deal: deal.ticket, mt5_order: deal.order, mt5_position: deal.position_id, executedLots: dealLots, reconciled: true },
     };
   }
 
@@ -176,7 +212,53 @@ export class Mt5Connector implements ExchangeConnector {
     }
   }
 
-  private async _getAccount(): Promise<{ margin_free: number }> {
+  async calculateRiskQuantity(
+    appSymbol: string,
+    entry: number,
+    stopLoss: number,
+    riskPct: number,
+    side: 'BUY' | 'SELL' = 'BUY',
+  ): Promise<number> {
+    if (!Number.isFinite(entry) || !Number.isFinite(stopLoss) || !Number.isFinite(riskPct) || riskPct <= 0 || riskPct > 5) {
+      throw new BadRequestException('MT5: paramètres de risque invalides');
+    }
+    const symbol = await this.resolveSymbol(appSymbol);
+    const contract = await this._getContract(symbol);
+    if (!contract.tick_value || !contract.tick_size || contract.tick_value <= 0 || contract.tick_size <= 0) {
+      throw new BadRequestException('MT5: tick_value/tick_size requis pour le sizing au risque');
+    }
+    const account = await this._getAccount();
+    const riskCash = account.equity * (riskPct / 100);
+    // Market orders fill at the adverse side of the book. Using the executable
+    // price rather than the historical signal entry prevents a fast-moving
+    // market from silently inflating risk beyond the configured budget.
+    const quote = await this._getQuote(symbol);
+    const executablePrice = side === 'BUY' ? quote.ask : quote.bid;
+    const referencePrice = Number.isFinite(executablePrice) && executablePrice > 0
+      ? executablePrice
+      : entry;
+    const stopDistance = side === 'BUY'
+      ? referencePrice - stopLoss
+      : stopLoss - referencePrice;
+    const lossPerLot = Math.max(stopDistance, 0) / contract.tick_size * contract.tick_value;
+    if (!(riskCash > 0) || !(lossPerLot > 0) || stopDistance <= 0) {
+      throw new BadRequestException('MT5: risque ou distance stop invalide');
+    }
+    const rawLots = riskCash / lossPerLot;
+    const lots = Math.floor(rawLots / contract.volume_step) * contract.volume_step;
+    const roundedLots = Number(lots.toFixed(8));
+    if (roundedLots < contract.volume_min) {
+      throw new BadRequestException('MT5: risque inférieur au volume minimum broker');
+    }
+    if (roundedLots > contract.volume_max) {
+      throw new BadRequestException('MT5: risque supérieur au volume maximum broker');
+    }
+    // Convert the exact lots back to base units without rounding twice; the
+    // downstream unitsToLots() conversion must reconstruct the same lot count.
+    return Number((roundedLots * contract.contract_size).toFixed(6));
+  }
+
+  private async _getAccount(): Promise<{ margin_free: number; equity: number }> {
     try {
       const res = await axios.get(`${this.bridgeUrl}/account`, {
         timeout: 10000, headers: this.headers,
@@ -184,7 +266,8 @@ export class Mt5Connector implements ExchangeConnector {
       if (res.data?.error) {
         throw new ServiceUnavailableException(`MT5: compte indisponible (${res.data.error})`);
       }
-      return { margin_free: Number(res.data.margin_free) || 0 };
+      const equity = Number(res.data.equity ?? res.data.balance) || 0;
+      return { margin_free: Number(res.data.margin_free) || 0, equity };
     } catch (err: any) {
       this._rethrow(err, 'account');
     }

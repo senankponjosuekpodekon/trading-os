@@ -39,6 +39,24 @@ export class SystemSettingsController {
     return this.settings.setPollingConfig(dto, req.user.id);
   }
 
+  @Get('kill-switch')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  getKillSwitch() {
+    return this.settings.getKillSwitch();
+  }
+
+  @Patch('kill-switch')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  updateKillSwitch(@Request() req: any, @Body() body: { disabled?: boolean; reason?: string }) {
+    return this.settings.setKillSwitch(
+      typeof body.disabled === 'boolean' ? body.disabled : undefined as any,
+      req.user.id,
+      body.reason,
+    );
+  }
+
   @Get('polling-config/public')
   getPollingConfigPublic() {
     return this.settings.getPollingConfig();
