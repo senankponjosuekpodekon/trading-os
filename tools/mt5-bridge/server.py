@@ -315,6 +315,11 @@ def _record(row, deal=False):
     comment = getattr(row, "comment", "") or ""
     if not isinstance(comment, str):
         comment = ""
+    # N'exposer que les tags trading-os : les commentaires broker/manuels
+    # peuvent contenir des informations privées et n'ont aucune utilité
+    # pour la réconciliation, qui ne matche que les tags 'tos:'.
+    if not (comment.startswith("tos:") or comment == "trading-os"):
+        comment = ""
     return {**item, "symbol": row.symbol, "comment": comment[:64]}
 
 
