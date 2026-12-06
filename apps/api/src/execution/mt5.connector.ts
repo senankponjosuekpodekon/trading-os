@@ -136,10 +136,17 @@ export class Mt5Connector implements ExchangeConnector {
     });
     const items = res.data?.items;
     if (!Array.isArray(items)) return null;
-    const deal = items.find((d: any) =>
+    // Uniquement les deals d'OUVERTURE (entry IN) : sans ce filtre, un deal
+    // de clôture ou l'ordre d'un autre signal sur le même symbole serait
+    // attribué à tort à cet ordre.
+    const candidates = items.filter((d: any) =>
       d.symbol === symbol && d.magic === '20261118' &&
+      (d.entry === 0 || d.entry === 'IN') &&
       typeof d.time_msc === 'number' && d.time_msc >= sentAt - 30_000);
-    if (!deal) return null;
+    // Ambiguïté (plusieurs ouvertures dans la fenêtre) → pas d'attribution,
+    // jamais de fill inventé.
+    if (candidates.length !== 1) return null;
+    const deal = candidates[0];
     return {
       orderId: String(deal.order ?? deal.ticket),
       symbol,

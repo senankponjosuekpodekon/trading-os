@@ -122,6 +122,17 @@ export class ExecutionReconciliationScheduler {
 
   private async _ensurePosition(attempt: any, fill: any) {
     if (!attempt.portfolioId || !attempt.symbol) return;
+    // Un deal d'ouverture prouve l'exécution, pas l'exposition courante :
+    // si le trade est déjà clôturé côté broker, recréer une position OPEN
+    // serait un fantôme. On ne recrée que si le symbole est encore ouvert.
+    const mt5Symbol = await this.mt5.resolveSymbol(attempt.symbol);
+    const brokerPositions = await this.mt5.getPositions();
+    if (!brokerPositions.some((p: any) => p.symbol === mt5Symbol)) {
+      this.logger.warn(
+        `reconciled fill already closed at broker, no position recreated: ${attempt.idempotencyKey}`,
+      );
+      return;
+    }
     const asset = await this.prisma.asset.findUnique({ where: { symbol: attempt.symbol } });
     if (!asset) return;
     const existing = await this.prisma.position.findFirst({
@@ -136,6 +147,19 @@ export class ExecutionReconciliationScheduler {
     const quantity = parseFloat(fill.executedQty) || attempt.quantity || 0;
     if (quantity <= 0) return;
     const entryPrice = parseFloat(fill.avgPrice) || 0;
+    // Récupérer les niveaux de sortie du signal d'origine — sans eux le
+    // watcher ne peut appliquer ni stop ni target sur la position recréée.
+    let stopLoss: number | null = null;
+    let takeProfit: number | null = null;
+    let takeProfit2: number | null = null;
+    if (attempt.signalId) {
+      const signal = await this.prisma.signal.findUnique({ where: { id: attempt.signalId } });
+      if (signal) {
+        stopLoss = signal.stopLoss != null ? Number(signal.stopLoss) : null;
+        takeProfit = signal.takeProfit1 != null ? Number(signal.takeProfit1) : null;
+        takeProfit2 = signal.takeProfit2 != null ? Number(signal.takeProfit2) : null;
+      }
+    }
     await this.prisma.position.create({
       data: {
         portfolioId: attempt.portfolioId,
@@ -145,6 +169,10 @@ export class ExecutionReconciliationScheduler {
         entryPrice,
         quantity,
         originalQuantity: quantity,
+        stopLoss,
+        takeProfit,
+        takeProfit2,
+        trailingStop: stopLoss,
         signalId: attempt.signalId,
       },
     });
