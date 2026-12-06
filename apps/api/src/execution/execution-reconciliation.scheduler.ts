@@ -82,7 +82,21 @@ export class ExecutionReconciliationScheduler {
       // retentée au prochain run au lieu de perdre la position à jamais.
       const mt5Symbol = await this.mt5.resolveSymbol(attempt.symbol);
       const brokerPositions = await this.mt5.getPositions();
-      const brokerPos = brokerPositions.find((p: any) => p.symbol === mt5Symbol) ?? null;
+      // Matcher la position par position_id du deal quand disponible :
+      // en compte hedging, plusieurs positions peuvent exister sur le même
+      // symbole — copier les sl/tp d'une autre fermerait le trade prématurément.
+      const fillPosId = (fill as any).positionId ?? fill.raw?.mt5_position;
+      let brokerPos = (fillPosId != null
+        ? brokerPositions.find((p: any) => String(p.ticket ?? p.position_id ?? '') === String(fillPosId))
+        : undefined) ?? brokerPositions.find((p: any) => p.symbol === mt5Symbol) ?? null;
+      // Sans correspondance par id ET plusieurs positions sur le symbole,
+      // impossible de savoir laquelle est la nôtre : la position existe
+      // (nécessaire à la recréation) mais ses sl/tp ne sont PAS fiables —
+      // on les ignore pour retomber sur les niveaux du signal.
+      if (brokerPos && fillPosId == null) {
+        const sameSymbol = brokerPositions.filter((p: any) => p.symbol === mt5Symbol);
+        if (sameSymbol.length > 1) brokerPos = { ...brokerPos, sl: undefined, tp: undefined };
+      }
       await this.prisma.executionAttempt.update({
         where: { idempotencyKey: attempt.idempotencyKey },
         data: {
