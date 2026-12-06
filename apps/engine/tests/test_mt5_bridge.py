@@ -260,9 +260,21 @@ def test_history_is_newest_first_paginated_and_omits_comments(activity_bridge):
     assert data["total"] == 3
     assert data["next_offset"] == 1
     assert "private-account-comment" not in response.text
-    assert "comment" not in data["items"][0]
+    # La clé existe mais vide : seuls les tags trading-os sont exposés.
+    assert data["items"][0]["comment"] == ""
     start, end = mt5.history_orders_get.call_args.args
     assert start.tzinfo is not None and end.tzinfo is not None
+
+
+def test_deal_comments_expose_only_trading_os_tags(activity_bridge):
+    _, mt5, client = activity_bridge
+    tagged = broker_deal(1)
+    tagged.comment = "tos:abc123"
+    mt5.history_deals_get.return_value = [tagged, broker_deal(2)]
+    data = client.get("/history/deals", headers=HEADERS).json
+    comments = sorted(i["comment"] for i in data["items"])
+    assert comments == ["", "tos:abc123"]
+    assert "private-account-comment" not in client.get("/history/deals", headers=HEADERS).text
 
 
 def test_deal_ids_and_costs_are_preserved(activity_bridge):
