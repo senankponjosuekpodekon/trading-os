@@ -83,13 +83,17 @@ export class Mt5Connector implements ExchangeConnector {
       }
 
       const ticket = d.order || d.deal || `mt5-${Date.now()}`;
+      // Convention : executedQty est en UNITÉS DE BASE partout hors du
+      // connecteur (positions.service calcule le P&L par unité). Le
+      // broker répond en lots → conversion via contract_size.
+      const executedLots = Number(d.volume ?? volume) || 0;
       return {
         orderId: String(ticket),
         symbol: params.symbol,
         side: params.side,
         type: params.type,
         status: 'FILLED',
-        executedQty: String(d.volume ?? volume),
+        executedQty: String(executedLots * contract.contract_size),
         avgPrice: String(d.price ?? 0),
         transactTime: Date.now(),
         exchange: ExchangeName.MT5,
@@ -98,6 +102,7 @@ export class Mt5Connector implements ExchangeConnector {
           mt5_deal: d.deal,
           mt5_symbol: symbol,
           lots: volume,
+          executedLots,
           riskToStop: riskToStop(volume, referencePrice, sl, contract),
           reconciled: false,
         },
@@ -157,18 +162,24 @@ export class Mt5Connector implements ExchangeConnector {
           price: candidates.reduce((acc: number, d: any) => acc + (Number(d.price) || 0) * (Number(d.volume) || 0), 0) / totalVolume,
         }
       : first;
+    // Convention : executedQty en UNITÉS DE BASE (le deal broker est en
+    // lots) — la clôture positions calcule le P&L par unité. Sans le
+    // contract_size, impossible de convertir → on ne réconcilie pas
+    // (le worker réessaiera plutôt que de persister un volume faux).
+    const contract = await this._getContract(symbol);
+    const dealLots = Number(deal.volume ?? 0) || 0;
     return {
       orderId: String(deal.order ?? deal.ticket),
       symbol,
       side: deal.type === 0 ? 'BUY' : 'SELL',
       type: 'MARKET',
       status: 'FILLED',
-      executedQty: String(deal.volume ?? 0),
+      executedQty: String(dealLots * contract.contract_size),
       avgPrice: String(deal.price ?? 0),
       transactTime: deal.time_msc,
       exchange: ExchangeName.MT5,
       positionId: deal.position_id != null ? String(deal.position_id) : undefined,
-      raw: { mt5_deal: deal.ticket, mt5_order: deal.order, mt5_position: deal.position_id, reconciled: true },
+      raw: { mt5_deal: deal.ticket, mt5_order: deal.order, mt5_position: deal.position_id, executedLots: dealLots, reconciled: true },
     };
   }
 
