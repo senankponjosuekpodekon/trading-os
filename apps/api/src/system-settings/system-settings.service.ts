@@ -66,18 +66,21 @@ export class SystemSettingsService {
   }
 
   async setKillSwitch(disabled: boolean | undefined, updatedBy: string, reason?: string) {
-    // Un PATCH qui ne fournit que la raison ne doit pas reprendre le trading :
-    // `disabled` omis conserve l'état courant — la reprise exige un false explicite.
-    if (disabled === undefined) {
-      const current = await this.getKillSwitch();
-      disabled = current.disabled;
-    }
-    await this.prisma.systemSetting.upsert({
-      where: { key: 'execution_kill_switch' },
-      create: { key: 'execution_kill_switch', value: { disabled, reason } as any, updatedBy },
-      update: { value: { disabled, reason } as any, updatedBy },
-    });
-    return { disabled, reason };
+    // Merge jsonb atomique (value || patch) : pas de read-modify-write, donc
+    // un PATCH de raison concurrent à un arrêt d'urgence ne peut pas
+    // réécrire un état `disabled` périmé. La reprise exige disabled=false explicite.
+    const patch: Record<string, unknown> = {};
+    if (disabled !== undefined) patch.disabled = disabled;
+    if (reason !== undefined) patch.reason = reason;
+    if (Object.keys(patch).length === 0) return this.getKillSwitch();
+    await this.prisma.$executeRaw`
+      INSERT INTO system_settings (key, value, updated_by, updated_at)
+      VALUES ('execution_kill_switch', ${JSON.stringify(patch)}::jsonb, ${updatedBy}, NOW())
+      ON CONFLICT (key) DO UPDATE
+      SET value = system_settings.value || EXCLUDED.value,
+          updated_by = EXCLUDED.updated_by,
+          updated_at = NOW()`;
+    return this.getKillSwitch();
   }
 
   async getPollingConfig(): Promise<PollingConfig> {
