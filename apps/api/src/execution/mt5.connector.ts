@@ -116,6 +116,13 @@ export class Mt5Connector implements ExchangeConnector {
     }
   }
 
+  /** Version publique de la réconciliation par deals — utilisée par le
+   *  worker de réconciliation du ledger (executions orphelines). */
+  async findRecentFill(appSymbol: string, sentAtMs: number): Promise<OrderResult | null> {
+    const symbol = await this.resolveSymbol(appSymbol);
+    return this._reconcileFill(symbol, sentAtMs);
+  }
+
   /** Après une réponse incertaine, cherche le deal correspondant dans
    *  l'historique récent (magic trading-os + symbole). Retourne null si
    *  rien ne prouve le fill — jamais de retry automatique aveugle. */

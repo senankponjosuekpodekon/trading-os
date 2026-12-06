@@ -1,0 +1,153 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { PrismaSystemService } from '../prisma/prisma.service';
+import { Mt5Connector } from './mt5.connector';
+
+/**
+ * Réconciliation du ledger d'exécution.
+ *
+ * Une tentative restée PENDING/UNKNOWN après un timeout ou une coupure DB
+ * ne doit ni bloquer le signal à vie ni être re-tentée à l'aveugle :
+ * on interroge l'historique des deals broker (magic trading-os) pour
+ * trancher — fill trouvé → FILLED (+ position créée si absente) ;
+ * aucune trace après la fenêtre de grâce → FAILED, ce qui débloque un
+ * retry contrôlé sur un prochain signal.
+ */
+@Injectable()
+export class ExecutionReconciliationScheduler {
+  private readonly logger = new Logger(ExecutionReconciliationScheduler.name);
+
+  // Fenêtre de grâce : en dessous, le fill peut ne pas être encore visible
+  // dans l'historique ; au-delà sans trace, la tentative est FAILED.
+  private readonly graceMs = 5 * 60_000;
+  private readonly giveUpMs = 30 * 60_000;
+
+  constructor(
+    private readonly prisma: PrismaSystemService,
+    private readonly mt5: Mt5Connector,
+  ) {}
+
+  @Cron('*/2 * * * *')
+  async run() {
+    if (process.env.EXECUTION_RECONCILIATION_ENABLED === '0') return;
+
+    const locked = await this.prisma.$queryRaw<{ got: boolean }[]>`
+      SELECT pg_try_advisory_lock(20261129) AS got`;
+    if (!locked[0]?.got) return;
+
+    try {
+      await this._run();
+    } catch (err: any) {
+      this.logger.warn(`reconciliation run failed: ${err?.message?.slice(0, 160)}`);
+    } finally {
+      await this.prisma.$queryRaw`SELECT pg_advisory_unlock(20261129)`;
+    }
+  }
+
+  private async _run() {
+    const staleBefore = new Date(Date.now() - this.graceMs);
+    const orphans = await this.prisma.executionAttempt.findMany({
+      where: {
+        status: { in: ['PENDING', 'UNKNOWN'] },
+        createdAt: { lt: staleBefore },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
+    });
+    if (!orphans.length) return;
+
+    for (const attempt of orphans) {
+      try {
+        await this._reconcileOne(attempt);
+      } catch (err: any) {
+        this.logger.warn(
+          `reconcile ${attempt.idempotencyKey}: ${err?.message?.slice(0, 120)}`,
+        );
+      }
+    }
+  }
+
+  private async _reconcileOne(attempt: any) {
+    if (!attempt.symbol) {
+      // Pas assez d'information pour interroger le broker : FAILED si la
+      // fenêtre est dépassée, sinon on attend.
+      await this._failIfExpired(attempt);
+      return;
+    }
+
+    const fill = await this.mt5.findRecentFill(attempt.symbol, attempt.createdAt.getTime());
+    if (fill) {
+      await this.prisma.executionAttempt.update({
+        where: { idempotencyKey: attempt.idempotencyKey },
+        data: {
+          status: 'FILLED',
+          brokerOrderId: String(fill.orderId),
+          result: {
+            success: true,
+            exchange: 'MT5',
+            orderId: fill.orderId,
+            symbol: fill.symbol,
+            side: fill.side,
+            type: fill.type,
+            status: fill.status,
+            executedQty: fill.executedQty,
+            avgPrice: fill.avgPrice,
+            transactTime: fill.transactTime,
+            reconciledByWorker: true,
+          } as any,
+        },
+      });
+      this.logger.warn(
+        `reconciled FILLED from broker deals: ${attempt.idempotencyKey} order=${fill.orderId}`,
+      );
+      // Position manquante après fill : recréer pour ne pas perdre le
+      // suivi trailing/SL. Best-effort — l'échec reste visible en log.
+      await this._ensurePosition(attempt, fill).catch((err: any) =>
+        this.logger.warn(`position recreation failed for ${attempt.idempotencyKey}: ${err?.message?.slice(0, 120)}`),
+      );
+      return;
+    }
+
+    await this._failIfExpired(attempt);
+  }
+
+  private async _failIfExpired(attempt: any) {
+    if (Date.now() - attempt.createdAt.getTime() < this.giveUpMs) return;
+    await this.prisma.executionAttempt.update({
+      where: { idempotencyKey: attempt.idempotencyKey },
+      data: { status: 'FAILED' },
+    });
+    this.logger.warn(`reconciled FAILED (no broker trace): ${attempt.idempotencyKey}`);
+  }
+
+  private async _ensurePosition(attempt: any, fill: any) {
+    if (!attempt.portfolioId || !attempt.symbol) return;
+    const asset = await this.prisma.asset.findUnique({ where: { symbol: attempt.symbol } });
+    if (!asset) return;
+    const existing = await this.prisma.position.findFirst({
+      where: {
+        portfolioId: attempt.portfolioId,
+        assetId: asset.id,
+        status: { in: ['OPEN', 'PENDING'] },
+        openedAt: { gte: new Date(attempt.createdAt.getTime() - 60_000) },
+      },
+    });
+    if (existing) return; // déjà créée par le chemin normal avant la coupure
+    const quantity = parseFloat(fill.executedQty) || attempt.quantity || 0;
+    if (quantity <= 0) return;
+    const entryPrice = parseFloat(fill.avgPrice) || 0;
+    await this.prisma.position.create({
+      data: {
+        portfolioId: attempt.portfolioId,
+        assetId: asset.id,
+        direction: attempt.side as any,
+        status: 'OPEN',
+        entryPrice,
+        quantity,
+        originalQuantity: quantity,
+        signalId: attempt.signalId,
+      },
+    });
+    this.logger.warn(`position recreated from reconciled fill: ${attempt.idempotencyKey}`);
+  }
+}

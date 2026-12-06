@@ -101,6 +101,9 @@ export class ExecutionService {
             signalId: dto.signalId,
             portfolioId: dto.portfolioId,
             connectionId: dto.connectionId,
+            symbol: dto.symbol,
+            side: dto.side,
+            quantity: dto.quantity,
           },
         });
       } catch (err: any) {

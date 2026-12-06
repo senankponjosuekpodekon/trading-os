@@ -420,6 +420,9 @@ model ExecutionAttempt {
   signalId      String?  @map("signal_id")
   portfolioId   String?  @map("portfolio_id")
   connectionId  String   @map("connection_id")
+  symbol        String?
+  side          String?
+  quantity      Float?
   status        String   @default("PENDING")
   brokerOrderId String?  @map("broker_order_id")
   result        Json?
