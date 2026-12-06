@@ -143,10 +143,20 @@ export class Mt5Connector implements ExchangeConnector {
       d.symbol === symbol && d.magic === '20261118' &&
       (d.entry === 0 || d.entry === 'IN') &&
       typeof d.time_msc === 'number' && d.time_msc >= sentAt - 30_000);
-    // Ambiguïté (plusieurs ouvertures dans la fenêtre) → pas d'attribution,
-    // jamais de fill inventé.
-    if (candidates.length !== 1) return null;
-    const deal = candidates[0];
+    // Split fills : MT5 peut exécuter un ordre en plusieurs deals d'ouverture
+    // partageant le même broker order id — on agrège au lieu de rejeter.
+    // En revanche des order ids distincts = vraie ambiguïté → null.
+    const orderIds = new Set(candidates.map((d: any) => String(d.order ?? d.ticket)));
+    if (orderIds.size !== 1) return null;
+    const totalVolume = candidates.reduce((acc: number, d: any) => acc + (Number(d.volume) || 0), 0);
+    const first = candidates[0];
+    const deal = totalVolume > 0 && candidates.length > 1
+      ? {
+          ...first,
+          volume: totalVolume,
+          price: candidates.reduce((acc: number, d: any) => acc + (Number(d.price) || 0) * (Number(d.volume) || 0), 0) / totalVolume,
+        }
+      : first;
     return {
       orderId: String(deal.order ?? deal.ticket),
       symbol,

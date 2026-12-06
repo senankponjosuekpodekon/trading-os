@@ -77,6 +77,12 @@ export class ExecutionReconciliationScheduler {
 
     const fill = await this.mt5.findRecentFill(attempt.symbol, attempt.createdAt.getTime());
     if (fill) {
+      // État broker lu AVANT le marquage FILLED : si cette lecture échoue,
+      // l'exception remonte et la tentative reste PENDING/UNKNOWN — elle sera
+      // retentée au prochain run au lieu de perdre la position à jamais.
+      const mt5Symbol = await this.mt5.resolveSymbol(attempt.symbol);
+      const brokerPositions = await this.mt5.getPositions();
+      const brokerPos = brokerPositions.find((p: any) => p.symbol === mt5Symbol) ?? null;
       await this.prisma.executionAttempt.update({
         where: { idempotencyKey: attempt.idempotencyKey },
         data: {
@@ -102,7 +108,7 @@ export class ExecutionReconciliationScheduler {
       );
       // Position manquante après fill : recréer pour ne pas perdre le
       // suivi trailing/SL. Best-effort — l'échec reste visible en log.
-      await this._ensurePosition(attempt, fill).catch((err: any) =>
+      await this._ensurePosition(attempt, fill, brokerPos).catch((err: any) =>
         this.logger.warn(`position recreation failed for ${attempt.idempotencyKey}: ${err?.message?.slice(0, 120)}`),
       );
       return;
@@ -120,14 +126,12 @@ export class ExecutionReconciliationScheduler {
     this.logger.warn(`reconciled FAILED (no broker trace): ${attempt.idempotencyKey}`);
   }
 
-  private async _ensurePosition(attempt: any, fill: any) {
+  private async _ensurePosition(attempt: any, fill: any, brokerPos: any) {
     if (!attempt.portfolioId || !attempt.symbol) return;
     // Un deal d'ouverture prouve l'exécution, pas l'exposition courante :
     // si le trade est déjà clôturé côté broker, recréer une position OPEN
     // serait un fantôme. On ne recrée que si le symbole est encore ouvert.
-    const mt5Symbol = await this.mt5.resolveSymbol(attempt.symbol);
-    const brokerPositions = await this.mt5.getPositions();
-    if (!brokerPositions.some((p: any) => p.symbol === mt5Symbol)) {
+    if (!brokerPos) {
       this.logger.warn(
         `reconciled fill already closed at broker, no position recreated: ${attempt.idempotencyKey}`,
       );
@@ -160,6 +164,11 @@ export class ExecutionReconciliationScheduler {
         takeProfit2 = signal.takeProfit2 != null ? Number(signal.takeProfit2) : null;
       }
     }
+    // Les niveaux ACTUELS du broker priment sur le signal d'origine : un admin
+    // a pu modifier sl/tp côté broker après l'entrée — restaurer les anciens
+    // niveaux fermerait la position prématurément via le watcher.
+    if (brokerPos?.sl != null && Number(brokerPos.sl) > 0) stopLoss = Number(brokerPos.sl);
+    if (brokerPos?.tp != null && Number(brokerPos.tp) > 0) takeProfit = Number(brokerPos.tp);
     await this.prisma.position.create({
       data: {
         portfolioId: attempt.portfolioId,
