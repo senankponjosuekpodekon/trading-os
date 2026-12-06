@@ -310,7 +310,12 @@ def _record(row, deal=False):
     item.update({key: _number(getattr(row, key)) for key in numbers})
     if not isinstance(row.symbol, str) or len(row.symbol) > 128:
         raise ValueError()
-    return {**item, "symbol": row.symbol}
+    # Le comment porte le tag d'idempotence trading-os — indispensable au
+    # matching exact des deals par le connecteur (réconciliation).
+    comment = getattr(row, "comment", "") or ""
+    if not isinstance(comment, str):
+        comment = ""
+    return {**item, "symbol": row.symbol, "comment": comment[:64]}
 
 
 def _page(rows, limit, offset, kind):
