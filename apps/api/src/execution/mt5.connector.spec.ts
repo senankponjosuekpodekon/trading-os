@@ -137,7 +137,7 @@ describe('Mt5Connector', () => {
         data: {
           items: [{
             ticket: '777', order: '888', position_id: '999', magic: '20261118',
-            type: 0, symbol: 'EURUSD', volume: 0.1, price: 1.0801,
+            type: 0, entry: 0, symbol: 'EURUSD', volume: 0.1, price: 1.0801,
             time_msc: now - 1000,
           }],
         },
