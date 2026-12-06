@@ -1,6 +1,7 @@
 import { Injectable, Logger, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { createHash } from 'crypto';
 import { ExchangeConnector, OrderParams, OrderResult, BalanceResult } from './interfaces/exchange-connector.interface';
 import { ExchangeName } from '../exchange-connections/dto/exchange-connection.dto';
 import { Mt5Contract, Mt5SizingError, unitsToLots, validateStops, riskToStop, marginRequired } from './mt5-sizing';
@@ -18,6 +19,14 @@ import { Mt5Contract, Mt5SizingError, unitsToLots, validateStops, riskToStop, ma
  *
  * Env : MT5_BRIDGE_URL + MT5_BRIDGE_TOKEN (partagés avec l'engine).
  */
+
+/** Tag de réconciliation dérivé de la clé d'idempotence — inscrit dans le
+ *  comment MT5 de l'ordre, retrouvé tel quel dans les deals. Bien plus fiable
+ *  que le filtrage temporel (l'horloge deal est celle du serveur broker). */
+export function mt5TagFromIdempotencyKey(key: string): string {
+  return ('tos:' + createHash('sha256').update(key).digest('hex').slice(0, 20)).slice(0, 31);
+}
+
 @Injectable()
 export class Mt5Connector implements ExchangeConnector {
   readonly exchange = ExchangeName.MT5;
@@ -67,6 +76,7 @@ export class Mt5Connector implements ExchangeConnector {
     }
 
     const body: any = { symbol, side: params.side, volume };
+    if (params.clientTag) body.comment = params.clientTag;
     if (sl) body.sl = sl;
     if (tp) body.tp = tp;
 
@@ -112,7 +122,7 @@ export class Mt5Connector implements ExchangeConnector {
       // exécuté côté broker. Avant de remonter l'échec — et surtout avant
       // tout retry — on réconcilie via l'historique des deals récents.
       if (err instanceof BadRequestException) throw err;
-      const reconciled = await this._reconcileFill(symbol, sentAt).catch(() => null);
+      const reconciled = await this._reconcileFill(symbol, sentAt, params.clientTag).catch(() => null);
       if (reconciled) {
         this.logger.warn(`MT5 order reconciled from deal history: ${reconciled.orderId}`);
         return reconciled;
@@ -123,15 +133,15 @@ export class Mt5Connector implements ExchangeConnector {
 
   /** Version publique de la réconciliation par deals — utilisée par le
    *  worker de réconciliation du ledger (executions orphelines). */
-  async findRecentFill(appSymbol: string, sentAtMs: number): Promise<OrderResult | null> {
+  async findRecentFill(appSymbol: string, sentAtMs: number, tag?: string): Promise<OrderResult | null> {
     const symbol = await this.resolveSymbol(appSymbol);
-    return this._reconcileFill(symbol, sentAtMs);
+    return this._reconcileFill(symbol, sentAtMs, tag);
   }
 
   /** Après une réponse incertaine, cherche le deal correspondant dans
    *  l'historique récent (magic trading-os + symbole). Retourne null si
    *  rien ne prouve le fill — jamais de retry automatique aveugle. */
-  private async _reconcileFill(symbol: string, sentAt: number): Promise<OrderResult | null> {
+  private async _reconcileFill(symbol: string, sentAt: number, tag?: string): Promise<OrderResult | null> {
     const from = new Date(sentAt - 60_000).toISOString();
     const to = new Date(Date.now() + 1000).toISOString();
     const res = await axios.get(`${this.bridgeUrl}/history/deals`, {
@@ -144,10 +154,20 @@ export class Mt5Connector implements ExchangeConnector {
     // Uniquement les deals d'OUVERTURE (entry IN) : sans ce filtre, un deal
     // de clôture ou l'ordre d'un autre signal sur le même symbole serait
     // attribué à tort à cet ordre.
-    const candidates = items.filter((d: any) =>
-      d.symbol === symbol && d.magic === '20261118' &&
-      (d.entry === 0 || d.entry === 'IN') &&
-      typeof d.time_msc === 'number' && d.time_msc >= sentAt - 2_000);
+    // Quand l'ordre porte un tag (clé d'idempotence dans le comment), le
+    // matching exact par commentaire prime : il est insensible au skew
+    // d'horloge broker. Fallback temporel sinon, tolérance 2s.
+    const tagged = tag
+      ? items.filter((d: any) =>
+          d.symbol === symbol && d.magic === '20261118' &&
+          (d.entry === 0 || d.entry === 'IN') && d.comment === tag)
+      : [];
+    const candidates = tagged.length > 0
+      ? tagged
+      : items.filter((d: any) =>
+          d.symbol === symbol && d.magic === '20261118' &&
+          (d.entry === 0 || d.entry === 'IN') &&
+          typeof d.time_msc === 'number' && d.time_msc >= sentAt - 2_000);
     // Split fills : MT5 peut exécuter un ordre en plusieurs deals d'ouverture
     // partageant le même broker order id — on agrège au lieu de rejeter.
     // En revanche des order ids distincts = vraie ambiguïté → null.

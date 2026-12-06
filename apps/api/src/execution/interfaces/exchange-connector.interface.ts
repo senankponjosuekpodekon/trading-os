@@ -8,6 +8,7 @@ export interface OrderParams {
   price?: number;
   timeInForce?: 'GTC' | 'IOC' | 'FOK';
   stopPrice?: number;
+  clientTag?: string;
   takeProfit?: number;
 }
 

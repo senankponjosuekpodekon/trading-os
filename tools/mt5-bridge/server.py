@@ -591,7 +591,10 @@ def order():
                 "volume": volume,
                 "type": mt5.ORDER_TYPE_BUY if side == "BUY" else mt5.ORDER_TYPE_SELL,
                 "price": price, "deviation": 20,
-                "magic": 20261118, "comment": "trading-os",
+                "magic": 20261118,
+                # Tag client (ex: clé d'idempotence trading-os) si fourni —
+                # permet la réconciliation exacte des deals. 31 chars max MT5.
+                "comment": str(b.get("comment") or "trading-os")[:31],
                 "type_time": mt5.ORDER_TIME_GTC,
                 "type_filling": _filling(info),
             }
