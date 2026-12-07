@@ -42,6 +42,14 @@ export class AutoExecScheduler {
   // signal ou mieux — le bridge ne connaît que le MARKET, donc au lieu
   // d'un LIMIT on attend le pullback (retry 30s tant que <10 min).
   private readonly pullbackBelow = parseFloat(process.env.AUTOEXEC_PULLBACK_BELOW ?? '85');
+  // Tranche T2 "discount" en mode shadow : calculée et enregistrée dans
+  // metadata.autoexec.planned_reentry à chaque FILLED, jamais envoyée —
+  // on mesure d'abord combien auraient été remplies et leur résultat.
+  private readonly reentryShadow = process.env.AUTOEXEC_REENTRY_SHADOW !== '0';
+  private readonly reentryDiscount = Math.min(0.8, Math.max(0.3,
+    parseFloat(process.env.AUTOEXEC_REENTRY_DISCOUNT ?? '0.6')));
+  private readonly reentryShare = Math.min(0.6, Math.max(0.1,
+    parseFloat(process.env.AUTOEXEC_REENTRY_SHARE ?? '0.4')));
 
   private attempted = new Set<string>();
   // retry-l8r notifié une fois par signal (mémoire) — sinon spam 30s
@@ -266,6 +274,7 @@ export class AutoExecScheduler {
           `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${dailyCount}/${this.maxDaily})`,
         );
         void this._markAutoexec(s.id, 'FILLED', `order=${res.orderId ?? 'n/a'}`);
+        void this._planShadowReentry(s, entry, stopLoss, quantity);
         this._notify(conn.userId, 'POSITION', `Ordre MT5 exécuté — ${s.asset.symbol}`,
           `${s.signal} qty=${quantity} conf=${s.confidence} → order ${res.orderId ?? 'n/a'} ` +
           `(fill ≈ ${res.avgPrice ?? '?'}) (${dailyCount}/${this.maxDaily} aujourd'hui)`,
@@ -320,6 +329,51 @@ export class AutoExecScheduler {
       });
     } catch (e: any) {
       this.logger.debug(`autoexec mark failed: ${e?.message?.slice(0, 80)}`);
+    }
+  }
+
+  /**
+   * Phase 1 (shadow) : enregistre la tranche T2 théorique qui serait
+   * placée en LIMIT dans la zone de discount entre l'entrée et le SL.
+   * Jamais envoyée au broker — le but est de mesurer sur les fills
+   * réels combien de T2 auraient été touchés puis gagnants, avant
+   * d'autoriser le placement réel (phase 2, budget de risque constant).
+   * Conditions d'annulation théoriques = celles du signal parent :
+   * SL_HIT / TP1_HIT / stale_cap (validité structurelle du tracker).
+   */
+  private async _planShadowReentry(signal: any, entry: number, stopLoss: number, t1Quantity: number) {
+    try {
+      if (!this.reentryShadow) return;
+      const stopDist = Math.abs(entry - stopLoss);
+      if (stopDist <= 0) return;
+      const isBuy = signal.signal === 'BUY';
+      const t2Price = isBuy
+        ? entry - this.reentryDiscount * stopDist
+        : entry + this.reentryDiscount * stopDist;
+      const t2Qty = +(t1Quantity * this.reentryShare).toFixed(8);
+      if (t2Qty <= 0) return;
+
+      const s = await this.prisma.signal.findUnique({
+        where: { id: signal.id }, select: { metadata: true },
+      });
+      const metadata = { ...((s?.metadata as Record<string, any>) ?? {}) };
+      metadata.autoexec = {
+        ...(metadata.autoexec ?? {}),
+        planned_reentry: {
+          status: 'shadow',
+          direction: signal.signal,
+          price: t2Price,
+          qty: t2Qty,
+          discount_frac: this.reentryDiscount,
+          risk_share: this.reentryShare,
+          same_stop_loss: stopLoss,
+          cancel_if: ['SL_HIT', 'TP1_HIT', 'stale_cap'],
+          recorded_at: new Date().toISOString(),
+        },
+      };
+      await this.prisma.signal.update({ where: { id: signal.id }, data: { metadata } });
+    } catch (e: any) {
+      this.logger.debug(`autoexec shadow reentry failed: ${e?.message?.slice(0, 80)}`);
     }
   }
 
