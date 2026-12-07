@@ -395,6 +395,7 @@ export class SignalPersistenceService {
           profileSuitability: r.profile_suitability || [],
           status: r.signal_pending ? 'PENDING' : 'ACTIVE',
           indicators: r.indicators,
+          qualityScore: r.quality_score ?? null,
           metadata: {
             price_action:      r.price_action,
             sr_zones:          r.sr_zones,
