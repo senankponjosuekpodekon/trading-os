@@ -102,8 +102,20 @@ export class SignalsService {
   async scheduledDayScan() {
     await this._run('SIGNALS_DAY_SCAN_ENABLED', async () => {
       this.logger.log('CRON: lancement du scan toutes les 4h');
-      await this._scanActiveAssetsByTimeframe();
+      // Le scan 4h ne couvre que les stratégies swing (4h/1d) — les
+      // stratégies intraday (15m/1h) ont leur propre cadence horaire,
+      // sinon un setup 15m attend 4h et expire (TTL 25min) avant d'être vu.
+      await this._scanActiveAssetsByTimeframe(['4h', '1d']);
       this.health.recordCronRun('day-scan', 'ok');
+    });
+  }
+
+  @Cron('0 */1 * * *', { timeZone: 'UTC' })
+  async scheduledIntradayScan() {
+    await this._run('SIGNALS_INTRADAY_SCAN_ENABLED', async () => {
+      this.logger.log('CRON: lancement du scan intraday horaire (15m/1h)');
+      await this._scanActiveAssetsByTimeframe(['15m', '1h']);
+      this.health.recordCronRun('intraday-scan', 'ok');
     });
   }
 
@@ -140,7 +152,7 @@ export class SignalsService {
    * and call triggerScan once per timeframe group so candles are fetched at the
    * correct resolution for each strategy.
    */
-  private async _scanActiveAssetsByTimeframe() {
+  private async _scanActiveAssetsByTimeframe(onlyTimeframes?: string[]) {
     const [assets, strategies] = await Promise.all([
       this.prisma.asset.findMany({
         where: { isActive: true },
@@ -162,9 +174,11 @@ export class SignalsService {
     }
 
     // Group strategies by analysisTimeframe
+    const allowed = onlyTimeframes ? new Set(onlyTimeframes) : null;
     const byTf = new Map<string, any[]>();
     for (const s of strategies) {
       const tf = s.analysisTimeframe || (s.rules as any)?.analysis_timeframe || '1h';
+      if (allowed && !allowed.has(tf)) continue;
       if (!byTf.has(tf)) byTf.set(tf, []);
       byTf.get(tf)!.push(s);
     }

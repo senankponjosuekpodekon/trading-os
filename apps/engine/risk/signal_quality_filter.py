@@ -82,6 +82,19 @@ MIN_VOLUME_RATIO = 1.3
 MAX_SPREAD_PCT_OF_TP = 15.0
 EXTREME_ATR_PERCENTILE = 90.0
 MAX_WICK_BODY_RATIO = 2.0
+# Métaux/commodités : les chasses aux stops au-dessus des highs de
+# session sont structurelles (XAU produit des mèches > 2x corps sur des
+# breakouts légitimes). Seuil dur assoupli, pénalité douce décalée.
+MAX_WICK_BODY_RATIO_METALS = 2.5
+_WICK_PENALTY_START_METALS = 1.5
+_WICK_METAL_TYPES = {"GOLD", "COMMODITY"}
+
+# Le VWAP du filtre est un rolling 20 barres, pas ancré session —
+# légitime sur crypto (convention 24/7) et actions (sessions discrètes),
+# beaucoup plus faible sur forex/métaux/commodités où "le VWAP du jour"
+# est arbitraire. Pénalité réduite de moitié là-bas, pas supprimée.
+_VWAP_REDUCED_TYPES = {"FOREX", "GOLD", "COMMODITY"}
+_VWAP_REDUCED_FACTOR = 0.5
 EXTREME_FUNDING_RATE = 0.1
 DXY_CONFLICT_THRESHOLD = 0.3
 DIVERGENCE_LOOKBACK = 20
@@ -406,26 +419,28 @@ def _check_wick_body(df, signal: str, asset_type: str = "") -> dict:
 
         upper_wick = high_v - max(open_v, close_v)
         lower_wick = min(open_v, close_v) - low_v
+        hard_ratio = MAX_WICK_BODY_RATIO_METALS if asset_type in _WICK_METAL_TYPES else MAX_WICK_BODY_RATIO
 
-        if signal == "BUY" and upper_wick > body * MAX_WICK_BODY_RATIO:
+        if signal == "BUY" and upper_wick > body * hard_ratio:
             return {
                 "passed": False,
-                "reason": f"False breakout — upper wick {upper_wick:.6f} > {MAX_WICK_BODY_RATIO}x body {body:.6f}",
+                "reason": f"False breakout — upper wick {upper_wick:.6f} > {hard_ratio}x body {body:.6f}",
                 "layer": "wick_body",
             }
-        if signal == "SELL" and lower_wick > body * MAX_WICK_BODY_RATIO:
+        if signal == "SELL" and lower_wick > body * hard_ratio:
             return {
                 "passed": False,
-                "reason": f"False breakout — lower wick {lower_wick:.6f} > {MAX_WICK_BODY_RATIO}x body {body:.6f}",
+                "reason": f"False breakout — lower wick {lower_wick:.6f} > {hard_ratio}x body {body:.6f}",
                 "layer": "wick_body",
             }
 
         max_wick = max(upper_wick, lower_wick)
         wick_ratio = max_wick / body
-        if wick_ratio > 1.0:
+        penalty_start = _WICK_PENALTY_START_METALS if asset_type in _WICK_METAL_TYPES else 1.0
+        if wick_ratio > penalty_start:
             return {
                 "passed": True, "reason": None, "layer": "wick_body",
-                "wick_penalty": min(0.10, (wick_ratio - 1.0) * 0.05),
+                "wick_penalty": min(0.10, (wick_ratio - penalty_start) * 0.05),
             }
     except Exception:
         pass
@@ -457,16 +472,17 @@ def _check_vwap(df, signal: str, entry: Optional[float], asset_type: str = "") -
             return {"passed": True, "reason": None, "layer": "vwap"}
 
         deviation_pct = ((entry - current_vwap) / current_vwap) * 100
+        factor = _VWAP_REDUCED_FACTOR if asset_type in _VWAP_REDUCED_TYPES else 1.0
 
         if signal == "BUY" and deviation_pct > 1.0:
             return {
                 "passed": True, "reason": None, "layer": "vwap",
-                "vwap_penalty": min(0.10, deviation_pct * 0.02),
+                "vwap_penalty": min(0.10, deviation_pct * 0.02 * factor),
             }
         if signal == "SELL" and deviation_pct < -1.0:
             return {
                 "passed": True, "reason": None, "layer": "vwap",
-                "vwap_penalty": min(0.10, abs(deviation_pct) * 0.02),
+                "vwap_penalty": min(0.10, abs(deviation_pct) * 0.02 * factor),
             }
 
         return {"passed": True, "reason": None, "layer": "vwap", "vwap": current_vwap}

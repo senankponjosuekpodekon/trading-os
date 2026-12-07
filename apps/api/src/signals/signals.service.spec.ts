@@ -361,7 +361,7 @@ describe('SignalsService', () => {
       expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '1h', { strategies: [] });
     });
 
-    it('scheduledDayScan groups strategies by analysisTimeframe', async () => {
+    it('scheduledDayScan ne scanne que les stratégies 4h/1d', async () => {
       mockPrisma.asset.findMany.mockResolvedValue([{ symbol: 'BTC/USDT' }]);
       const strategies = [
         { id: 's1', name: 'EMA Trend', rules: {}, analysisTimeframe: '1h', entryTimeframe: '1h' },
@@ -372,9 +372,27 @@ describe('SignalsService', () => {
 
       await service.scheduledDayScan();
 
-      expect(triggerScanSpy).toHaveBeenCalledTimes(2);
-      expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '1h', { strategies: [strategies[0]] });
+      // Les stratégies intraday (1h/15m) relèvent du scan horaire dédié —
+      // un setup 15m scanné toutes les 4h expire (TTL 25min) avant d'être vu.
+      expect(triggerScanSpy).toHaveBeenCalledTimes(1);
       expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '4h', { strategies: [strategies[1]] });
+    });
+
+    it('scheduledIntradayScan ne scanne que les stratégies 15m/1h', async () => {
+      mockPrisma.asset.findMany.mockResolvedValue([{ symbol: 'BTC/USDT' }]);
+      const strategies = [
+        { id: 's1', name: 'Scalper', rules: {}, analysisTimeframe: '15m', entryTimeframe: '15m' },
+        { id: 's2', name: 'MACD', rules: {}, analysisTimeframe: '1h', entryTimeframe: '1h' },
+        { id: 's3', name: 'Swing', rules: {}, analysisTimeframe: '4h', entryTimeframe: '1h' },
+      ];
+      mockPrisma.strategy.findMany.mockResolvedValue(strategies);
+      const triggerScanSpy = jest.spyOn(service, 'triggerScan').mockResolvedValue({ saved: [] } as any);
+
+      await service.scheduledIntradayScan();
+
+      expect(triggerScanSpy).toHaveBeenCalledTimes(2);
+      expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '15m', { strategies: [strategies[0]] });
+      expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '1h', { strategies: [strategies[1]] });
     });
 
     it('skips the scan entirely when there are no active assets', async () => {

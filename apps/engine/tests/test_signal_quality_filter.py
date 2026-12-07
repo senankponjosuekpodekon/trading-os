@@ -287,6 +287,43 @@ class TestWickBody:
         result = _check_wick_body(df, "BUY")
         assert result["passed"] is True
 
+    def test_metals_hard_threshold_relaxed(self):
+        # XAU : mèche 2.2x corps — rejet dur sur forex/crypto, toléré
+        # (pénalité douce seulement) sur métaux.
+        df = _make_df(n=5)
+        df.loc[df.index[-2], "open"] = 100
+        df.loc[df.index[-2], "close"] = 101   # body 1, upper wick 2.2 → ratio 2.2
+        df.loc[df.index[-2], "high"] = 103.2
+        df.loc[df.index[-2], "low"] = 99.9
+        r_fx = _check_wick_body(df, "BUY", "FOREX")
+        assert r_fx["passed"] is False                    # > 2.0x → rejet
+        r_gold = _check_wick_body(df, "BUY", "GOLD")
+        assert r_gold["passed"] is True                   # < 2.5x → toléré
+        assert r_gold.get("wick_penalty", 0) > 0
+
+    def test_metals_extreme_wick_still_rejected(self):
+        df = _make_df(n=5)
+        df.loc[df.index[-2], "open"] = 100
+        df.loc[df.index[-2], "close"] = 101   # upper wick 4 → ratio 4 > 2.5
+        df.loc[df.index[-2], "high"] = 105
+        df.loc[df.index[-2], "low"] = 99.9
+        assert _check_wick_body(df, "BUY", "GOLD")["passed"] is False
+
+
+class TestVwapReducedPenalty:
+    def _far_df(self):
+        # VWAP rolling 20 ≈ ~100, prix d'entrée 104 → déviation ~4%
+        df = _make_df(n=30)
+        df["high"] = df["close"] = df["low"] = df["open"] = 100.0
+        return df
+
+    def test_forex_penalty_halved_vs_crypto(self):
+        df = self._far_df()
+        r_fx = _check_vwap(df, "BUY", 104.0, "FOREX")
+        r_cr = _check_vwap(df, "BUY", 104.0, "CRYPTO")
+        assert r_fx["vwap_penalty"] < r_cr["vwap_penalty"]
+        assert abs(r_fx["vwap_penalty"] - r_cr["vwap_penalty"] * 0.5) < 1e-9
+
 
 # ── Layer 10: VWAP ───────────────────────────────────────────────────
 class TestVWAP:
