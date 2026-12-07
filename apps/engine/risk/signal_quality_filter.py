@@ -191,8 +191,15 @@ def _check_volume_gate(df, signal: str, asset_type: str = "", symbol: str = "") 
         return {"passed": True, "reason": None, "layer": "volume"}
 
     try:
-        recent_vol = float(df["volume"].iloc[-1])
-        avg_vol = float(df["volume"].iloc[-20:].mean())
+        # La dernière bougie est EN COURS de formation : son volume partiel
+        # (par ex. ~12% sur une bougie 4h à 30 min) rejette structurellement
+        # presque tout. On mesure sur la dernière bougie CLÔTURÉE (iloc[-2]),
+        # et la moyenne exclut la bougie en cours.
+        closed = df["volume"].iloc[:-1] if len(df) >= 21 else df["volume"]
+        if len(closed) < 10:
+            return {"passed": True, "reason": None, "layer": "volume"}
+        recent_vol = float(closed.iloc[-1])
+        avg_vol = float(closed.iloc[-20:].mean())
         if avg_vol <= 0:
             return {"passed": True, "reason": None, "layer": "volume"}
 
@@ -204,8 +211,8 @@ def _check_volume_gate(df, signal: str, asset_type: str = "", symbol: str = "") 
         if asset_type == "BRVM":
             min_ratio = 0.3
             target_ratio = 0.8
-            if len(df) >= 50:
-                avg_vol_50 = float(df["volume"].iloc[-50:].mean())
+            if len(closed) >= 50:
+                avg_vol_50 = float(closed.iloc[-50:].mean())
                 if avg_vol_50 > 0:
                     vol_ratio = recent_vol / avg_vol_50
 

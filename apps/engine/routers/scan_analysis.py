@@ -1443,7 +1443,11 @@ def analyze_candles(
                 asset_type=asset_type, entry=entry,
                 strategy=strategy,
                 quality_score=_quality_gate.get("quality_score"),
-                metadata={"quality_flags": _quality_gate.get("quality_flags", [])},
+                metadata={
+                    "quality_flags": _quality_gate.get("quality_flags", []),
+                    "layer_detail": {k: v for k, v in _rej.items()
+                                     if k not in ("passed", "reason", "layer")},
+                },
                 stop_loss=sl, take_profit=tp1,
                 price_source=getattr(df, "attrs", {}).get("provider"),
             )

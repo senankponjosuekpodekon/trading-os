@@ -289,6 +289,35 @@ export class AdminOpsController {
     }));
   }
 
+  @Get('gate-rejections')
+  async gateRejections() {
+    // Visibilité du quality gate : les signaux neutralisés deviennent
+    // NEUTRAL/conf 0 et ne sont jamais persistés comme signaux — sans
+    // cette lecture, gate_rejections s'accumule sans être observable.
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [byLayer, bySymbol, recent] = await Promise.all([
+      this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT layer, COUNT(*)::int AS n, COUNT(DISTINCT symbol)::int AS symbols,
+               date_trunc('day', rejected_at) AS day
+        FROM gate_rejections WHERE rejected_at > $1
+        GROUP BY 1, 3 ORDER BY 3 DESC, 2 DESC
+      `, since),
+      this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT symbol, layer, COUNT(*)::int AS n
+        FROM gate_rejections WHERE rejected_at > $1
+        GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20
+      `, since),
+      this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT symbol, timeframe, direction, layer, reason, strategy_name,
+               entry_price, quality_score, metadata->>'price_source' AS price_source,
+               rejected_at
+        FROM gate_rejections WHERE rejected_at > $1
+        ORDER BY rejected_at DESC LIMIT 50
+      `, since),
+    ]);
+    return { windowDays: 7, byLayer, topSymbolLayers: bySymbol, recent };
+  }
+
   @Get('crons')
   async getCrons() {
     return this.cronConfig.getAll();
