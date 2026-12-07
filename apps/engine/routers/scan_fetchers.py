@@ -303,6 +303,9 @@ async def prefetch_mt5_klines(symbols: list[str], interval: str, limit: int = 30
             timeout=30.0,
         )
         if r.status_code != 200:
+            logger.warning("mt5_batch_prefetch_error",
+                           error=f"HTTP {r.status_code}", interval=interval,
+                           body=r.text[:200])
             return 0
         results = (r.json().get("results") or {})
         loaded = 0
@@ -322,7 +325,10 @@ async def prefetch_mt5_klines(symbols: list[str], interval: str, limit: int = 30
         logger.info("mt5_batch_prefetch", interval=interval, requested=len(deriv_syms), loaded=loaded)
         return loaded
     except Exception as exc:
-        logger.warning("mt5_batch_prefetch_error", error=str(exc))
+        # str(exc) est vide sur les timeouts httpx — le type porte l'info.
+        logger.warning("mt5_batch_prefetch_error",
+                       error=repr(exc), error_type=type(exc).__name__,
+                       interval=interval)
         return 0
 
 
