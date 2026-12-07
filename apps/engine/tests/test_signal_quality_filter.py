@@ -118,9 +118,16 @@ class TestLiquidityGate:
 class TestVolumeGate:
     def test_low_volume_rejected(self):
         df = _make_df()
-        df.loc[df.index[-1], "volume"] = 10
+        # La dernière bougie est en formation — le gate mesure iloc[-2]
+        df.loc[df.index[-2], "volume"] = 10
         result = _check_volume_gate(df, "BUY", "CRYPTO", "BTC/USDT")
         assert result["passed"] is False
+
+    def test_forming_bar_volume_ignored(self):
+        df = _make_df()
+        df.loc[df.index[-1], "volume"] = 10
+        result = _check_volume_gate(df, "BUY", "CRYPTO", "BTC/USDT")
+        assert result["passed"] is True
 
     def test_normal_volume_passes(self):
         df = _make_df()
