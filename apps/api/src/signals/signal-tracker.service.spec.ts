@@ -270,53 +270,7 @@ describe('SignalTrackerService', () => {
       );
     });
 
-    it('should extend TTL once when price is still ranging around entry', async () => {
-      const createdAt = new Date('2024-01-01T00:00:00Z');
-      const expiresAt = new Date('2024-01-01T06:00:00Z'); // TTL 6h
-      const signal = {
-        id: '1',
-        signal: 'BUY',
-        entryPrice: 100,
-        stopLoss: 90,            // stopDist 10 → bande ±7.5
-        takeProfit1: 110,
-        executionStatus: 'PENDING',
-        lastProcessedCandle: null,
-        asset: { symbol: 'BTC/USDT' },
-        timeframe: '1h',
-        createdAt,
-        expiresAt,
-        executionEvents: [],
-        metadata: {},
-      };
-
-      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
-      // Close à 103 → |103-100| = 3 ≤ 7.5 : range autour de l'entrée,
-      // la thèse se forme encore → extension d'un demi-TTL (3h).
-      mockCandleRepo.getSince.mockResolvedValue([
-        { openTime: new Date('2024-01-01T07:00:00Z').getTime(), open: 102, high: 104, low: 101, close: 103 },
-      ]);
-
-      await service.processSignal('1');
-
-      // Pas d'event EXPIRED, et expiresAt prolongé de 3h
-      expect(mockPrisma.signalExecutionEvent.createMany).not.toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.arrayContaining([expect.objectContaining({ type: 'EXPIRED' })]),
-        })
-      );
-      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            expiresAt: new Date('2024-01-01T09:00:00Z'),
-            metadata: expect.objectContaining({ ttl_extensions: 1 }),
-          }),
-        })
-      );
-    });
-
-    it('should expire after max TTL extensions even if still ranging', async () => {
-      const createdAt = new Date('2024-01-01T00:00:00Z');
-      const expiresAt = new Date('2024-01-01T06:00:00Z');
+    it('should keep a pending signal valid past expiresAt while the thesis forms', async () => {
       const signal = {
         id: '1',
         signal: 'BUY',
@@ -327,15 +281,54 @@ describe('SignalTrackerService', () => {
         lastProcessedCandle: null,
         asset: { symbol: 'BTC/USDT' },
         timeframe: '1h',
-        createdAt,
-        expiresAt,
+        createdAt: new Date('2024-01-01T00:00:00Z'),
+        expiresAt: new Date('2024-01-01T06:00:00Z'), // TTL dépassé
         executionEvents: [],
-        metadata: { ttl_extensions: 2 }, // déjà 2 extensions
+        metadata: {},
       };
 
       mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      // 7h après création (TTL 6h dépassé, < cap 24h) : prix range à 103
+      // — ni SL (90) ni TP1 (110) touchés → la thèse se forme encore,
+      // le signal reste vivant sans event EXPIRED.
       mockCandleRepo.getSince.mockResolvedValue([
         { openTime: new Date('2024-01-01T07:00:00Z').getTime(), open: 102, high: 104, low: 101, close: 103 },
+      ]);
+
+      await service.processSignal('1');
+
+      expect(mockPrisma.signalExecutionEvent.createMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.arrayContaining([expect.objectContaining({ type: 'EXPIRED' })]),
+        })
+      );
+      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: '1' }, data: expect.objectContaining({ lastProcessedCandle: expect.any(Date) }) })
+      );
+    });
+
+    it('should invalidate a pending signal when SL is touched without entry', async () => {
+      const signal = {
+        id: '1',
+        signal: 'BUY',
+        entryPrice: 100,
+        stopLoss: 90,
+        takeProfit1: 110,
+        executionStatus: 'PENDING',
+        lastProcessedCandle: null,
+        asset: { symbol: 'BTC/USDT' },
+        timeframe: '1h',
+        createdAt: new Date('2024-01-01T00:00:00Z'),
+        expiresAt: new Date('2024-01-01T06:00:00Z'),
+        executionEvents: [],
+        metadata: {},
+      };
+
+      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      // Gap baissier : toute la bougie sous l'entrée, low traverse le SL
+      // — setup raté avant remplissage → invalidated_by_stop.
+      mockCandleRepo.getSince.mockResolvedValue([
+        { openTime: new Date('2024-01-01T01:00:00Z').getTime(), open: 95, high: 95, low: 88, close: 89 },
       ]);
 
       await service.processSignal('1');
@@ -343,6 +336,85 @@ describe('SignalTrackerService', () => {
       expect(mockPrisma.signalExecutionEvent.createMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.arrayContaining([expect.objectContaining({ type: 'EXPIRED' })]),
+        })
+      );
+      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            executionStatus: 'EXPIRED',
+            metadata: expect.objectContaining({ expire_reason: 'invalidated_by_stop' }),
+          }),
+        })
+      );
+    });
+
+    it('should expire a pending signal as missed when TP1 is hit without entry', async () => {
+      const signal = {
+        id: '1',
+        signal: 'BUY',
+        entryPrice: 100,
+        stopLoss: 90,
+        takeProfit1: 110,
+        executionStatus: 'PENDING',
+        lastProcessedCandle: null,
+        asset: { symbol: 'BTC/USDT' },
+        timeframe: '1h',
+        createdAt: new Date('2024-01-01T00:00:00Z'),
+        expiresAt: new Date('2024-01-01T06:00:00Z'),
+        executionEvents: [],
+        metadata: {},
+      };
+
+      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      // Gap haussier : bougie entière au-dessus de l'entrée, high ≥ TP1
+      // — le move est parti sans nous → missed_move.
+      mockCandleRepo.getSince.mockResolvedValue([
+        { openTime: new Date('2024-01-01T01:00:00Z').getTime(), open: 111, high: 115, low: 111, close: 112 },
+      ]);
+
+      await service.processSignal('1');
+
+      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            executionStatus: 'EXPIRED',
+            metadata: expect.objectContaining({ expire_reason: 'missed_move' }),
+          }),
+        })
+      );
+    });
+
+    it('should expire a pending signal at the hard cap even if still ranging', async () => {
+      const signal = {
+        id: '1',
+        signal: 'BUY',
+        entryPrice: 100,
+        stopLoss: 90,
+        takeProfit1: 110,
+        executionStatus: 'PENDING',
+        lastProcessedCandle: null,
+        asset: { symbol: 'BTC/USDT' },
+        timeframe: '1h',
+        createdAt: new Date('2024-01-01T00:00:00Z'),
+        expiresAt: new Date('2024-01-01T06:00:00Z'), // cap = +24h
+        executionEvents: [],
+        metadata: {},
+      };
+
+      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      // 25h après création : au-delà du cap 4× TTL → stale_cap.
+      mockCandleRepo.getSince.mockResolvedValue([
+        { openTime: new Date('2024-01-02T01:00:00Z').getTime(), open: 102, high: 104, low: 101, close: 103 },
+      ]);
+
+      await service.processSignal('1');
+
+      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            executionStatus: 'EXPIRED',
+            metadata: expect.objectContaining({ expire_reason: 'stale_cap' }),
+          }),
         })
       );
     });

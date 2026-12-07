@@ -140,12 +140,15 @@ export class SignalTrackerService {
     }
 
     const since = signal.lastProcessedCandle ?? signal.createdAt;
-    // Un signal ne peut pas se résoudre après son expiresAt — on borne la
-    // fenêtre à expiresAt + 1 bougie (nécessaire pour déclencher l'event
-    // EXPIRED), ce qui évite de fetcher des semaines de bougies inutiles
-    // sur les signaux stale (le backfill 429é en boucle sans ça).
+    // Fenêtre de fetch : pour un signal PENDING, expiresAt n'est plus une
+    // mort mais un garde-fou — la validité est structurelle (SL touché,
+    // TP1 atteint sans entrée). On borne quand même à 4× le TTL + 1 bougie
+    // pour ne pas fetcher des semaines de bougies sur les signaux morts.
+    const hardCapMs = signal.expiresAt
+      ? signal.createdAt.getTime() + 4 * (signal.expiresAt.getTime() - signal.createdAt.getTime())
+      : 0;
     const until = signal.expiresAt
-      ? new Date(signal.expiresAt.getTime() + this._timeframeMs(signal.timeframe))
+      ? new Date(hardCapMs + this._timeframeMs(signal.timeframe))
       : undefined;
     const priceSource = (signal.metadata as any)?.price_source ?? undefined;
     const fetched = (await this.candles.getSince(signal.asset.symbol, signal.timeframe, since, until, priceSource)) as RepoCandle[];
@@ -203,44 +206,6 @@ export class SignalTrackerService {
         : undefined;
 
       await this.prisma.$transaction(async (tx) => {
-        if (!entryAlreadyHit && signal.expiresAt && candle.openTime >= signal.expiresAt.getTime()) {
-          // Grace range : si le prix n'a ni touché le SL ni cassé dans la
-          // direction du signal (toujours dans une bande autour de
-          // l'entrée), la thèse n'est pas invalidée — elle se forme
-          // encore. On prolonge expiresAt d'un demi-TTL (max 2 fois) au
-          // lieu de tuer le signal. Un signal réellement mort part en
-          // EXPIRED comme avant.
-          const stopDist = entryBase && signal.stopLoss ? Math.abs(entryBase - Number(signal.stopLoss)) : 0;
-          const meta = (signal.metadata as any) ?? {};
-          const extensions = Number(meta.ttl_extensions ?? 0);
-          const ranging = stopDist > 0 && Math.abs(Number(candle.close) - entryBase) <= 0.75 * stopDist;
-          if (extensions < 2 && ranging) {
-            const originalTtl = signal.expiresAt.getTime() - signal.createdAt.getTime();
-            const newExpiry = new Date(signal.expiresAt.getTime() + originalTtl * 0.5);
-            await tx.signal.update({
-              where: { id: signalId },
-              data: {
-                expiresAt: newExpiry,
-                lastProcessedCandle: new Date(candle.openTime),
-                metadata: { ...meta, ttl_extensions: extensions + 1, ttl_extended_at: candle.close } as any,
-              },
-            });
-            signal.expiresAt = newExpiry;
-            signal.metadata = { ...meta, ttl_extensions: extensions + 1 } as any;
-            this.logger.log(`Signal ${signalId} TTL étendu (range, ext ${extensions + 1}/2) → ${newExpiry.toISOString()}`);
-            return;
-          }
-          await tx.signalExecutionEvent.createMany({
-            data: [{ signalId, type: 'EXPIRED', price: candle.close, candleTime: new Date(candle.openTime), candleTimeframe: signal.timeframe }],
-            skipDuplicates: true,
-          });
-          await tx.signal.update({ where: { id: signalId }, data: { executionStatus: 'EXPIRED', lastProcessedCandle: new Date(candle.openTime) } });
-          await this.featureStore.attachOutcome(signalId, 'EXPIRED', null);
-          this._resolveMemory(signalId, 'EXPIRED', null);
-          expired = true;
-          return;
-        }
-
         if (!entryAlreadyHit) {
           const entryTouched = candle.low <= entryHigh && candle.high >= entryLow;
           if (entryTouched) {
@@ -251,6 +216,46 @@ export class SignalTrackerService {
             entryAlreadyHit = true;
             worstPrice = candle.close;
             await tx.signal.update({ where: { id: signalId }, data: { executionStatus: 'ACTIVE', worstExcursionPrice: candle.close } });
+          }
+
+          // Validité structurelle du signal PENDING — conditions, pas
+          // horloge. La thèse ne meurt que si :
+          //   a) le SL est touché sans entrée (setup raté), ou
+          //   b) TP1 est atteint sans entrée (move parti sans nous).
+          // Un prix qui repasse sous l'entrée sans toucher le SL ne tue
+          // PAS le signal — l'entrée reste prenable (et inversement pour
+          // un SELL). expiresAt n'est qu'un garde-fou : cap à 4× le TTL
+          // original pour ne pas traîner un signal mort indéfiniment.
+          if (!entryAlreadyHit) {
+            const slPrice = signal.stopLoss != null ? Number(signal.stopLoss) : null;
+            const tp1Price = takeProfits.length ? takeProfits[0] : null;
+            let expireReason: string | null = null;
+            if (slPrice != null && (direction === 'LONG' ? candle.low <= slPrice : candle.high >= slPrice)) {
+              expireReason = 'invalidated_by_stop';
+            } else if (tp1Price != null && (direction === 'LONG' ? candle.high >= tp1Price : candle.low <= tp1Price)) {
+              expireReason = 'missed_move';
+            } else if (hardCapMs && candle.openTime >= hardCapMs) {
+              expireReason = 'stale_cap';
+            }
+            if (expireReason) {
+              const meta = (signal.metadata as any) ?? {};
+              await tx.signalExecutionEvent.createMany({
+                data: [{ signalId, type: 'EXPIRED', price: candle.close, candleTime: new Date(candle.openTime), candleTimeframe: signal.timeframe }],
+                skipDuplicates: true,
+              });
+              await tx.signal.update({
+                where: { id: signalId },
+                data: {
+                  executionStatus: 'EXPIRED',
+                  lastProcessedCandle: new Date(candle.openTime),
+                  metadata: { ...meta, expire_reason: expireReason } as any,
+                },
+              });
+              await this.featureStore.attachOutcome(signalId, 'EXPIRED', null);
+              this._resolveMemory(signalId, 'EXPIRED', null);
+              expired = true;
+              return;
+            }
           }
           await tx.signal.update({ where: { id: signalId }, data: { lastProcessedCandle: new Date(candle.openTime) } });
           return;
