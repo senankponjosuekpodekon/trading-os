@@ -310,7 +310,17 @@ def _record(row, deal=False):
     item.update({key: _number(getattr(row, key)) for key in numbers})
     if not isinstance(row.symbol, str) or len(row.symbol) > 128:
         raise ValueError()
-    return {**item, "symbol": row.symbol}
+    # Le comment porte le tag d'idempotence trading-os — indispensable au
+    # matching exact des deals par le connecteur (réconciliation).
+    comment = getattr(row, "comment", "") or ""
+    if not isinstance(comment, str):
+        comment = ""
+    # N'exposer que les tags trading-os : les commentaires broker/manuels
+    # peuvent contenir des informations privées et n'ont aucune utilité
+    # pour la réconciliation, qui ne matche que les tags 'tos:'.
+    if not (comment.startswith("tos:") or comment == "trading-os"):
+        comment = ""
+    return {**item, "symbol": row.symbol, "comment": comment[:64]}
 
 
 def _page(rows, limit, offset, kind):
@@ -591,7 +601,10 @@ def order():
                 "volume": volume,
                 "type": mt5.ORDER_TYPE_BUY if side == "BUY" else mt5.ORDER_TYPE_SELL,
                 "price": price, "deviation": 20,
-                "magic": 20261118, "comment": "trading-os",
+                "magic": 20261118,
+                # Tag client (ex: clé d'idempotence trading-os) si fourni —
+                # permet la réconciliation exacte des deals. 31 chars max MT5.
+                "comment": str(b.get("comment") or "trading-os")[:31],
                 "type_time": mt5.ORDER_TIME_GTC,
                 "type_filling": _filling(info),
             }

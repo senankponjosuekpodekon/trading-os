@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaSystemService } from '../prisma/prisma.service';
-import { Mt5Connector } from './mt5.connector';
+import { Mt5Connector, mt5TagFromIdempotencyKey } from './mt5.connector';
 
 /**
  * Réconciliation du ledger d'exécution.
@@ -75,7 +75,11 @@ export class ExecutionReconciliationScheduler {
       return;
     }
 
-    const fill = await this.mt5.findRecentFill(attempt.symbol, attempt.createdAt.getTime());
+    const fill = await this.mt5.findRecentFill(
+      attempt.symbol,
+      attempt.createdAt.getTime(),
+      mt5TagFromIdempotencyKey(attempt.idempotencyKey),
+    );
     if (fill) {
       // État broker lu AVANT le marquage FILLED : si cette lecture échoue,
       // l'exception remonte et la tentative reste PENDING/UNKNOWN — elle sera

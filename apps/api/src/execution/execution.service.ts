@@ -5,7 +5,7 @@ import { BinanceConnector } from './binance.connector';
 import { DerivConnector } from './deriv.connector';
 import { BrvmConnector } from './brvm.connector';
 import { OandaConnector } from './oanda.connector';
-import { Mt5Connector } from './mt5.connector';
+import { Mt5Connector, mt5TagFromIdempotencyKey } from './mt5.connector';
 import { ExchangeConnectorFactory } from './interfaces/exchange-connector.interface';
 import { ExchangeName } from '../exchange-connections/dto/exchange-connection.dto';
 import { ExecuteOrderDto } from './dto/execute-order.dto';
@@ -136,6 +136,7 @@ export class ExecutionService {
         // MT5 lit stopPrice comme SL broker-side ; takeProfit idem.
         stopPrice: dto.stopPrice ?? dto.stopLoss,
         takeProfit: dto.takeProfit,
+        ...(idempotencyKey && { clientTag: mt5TagFromIdempotencyKey(idempotencyKey) }),
       });
     } catch (err: any) {
       await this.exchangeConnections.markValidated(userId, dto.connectionId, false, err?.message);
