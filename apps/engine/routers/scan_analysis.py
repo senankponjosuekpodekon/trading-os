@@ -55,6 +55,7 @@ from routers.symbol_mappings import (
 )
 from routers.scan_fetchers import (
     fetch_klines_fallback,
+    fetch_mt5_spread_pct,
 )
 
 logger = get_logger(__name__)
@@ -1714,9 +1715,12 @@ async def fetch_and_analyze(symbol: str, timeframe: str, htf_regime: Optional[di
         except Exception:
             pass
 
-    # Gold specialist: fetch DXY for gold symbols (inverse correlation)
+    # DXY momentum : or (corrélation inverse) et paires FOREX contenant
+    # USD — le gate dxy_macro est désormais actif sur les deux.
     gold_dxy = None
-    if is_gold_symbol(symbol):
+    _needs_dxy = is_gold_symbol(symbol) or (
+        get_asset_type(symbol) == "FOREX" and "USD" in symbol.upper())
+    if _needs_dxy:
         try:
             gold_dxy = await asyncio.wait_for(
                 mem_cached("dxy:5d", lambda: get_dxy_momentum(days=5), ttl=300),
@@ -1790,6 +1794,21 @@ async def fetch_and_analyze(symbol: str, timeframe: str, htf_regime: Optional[di
             )
         except Exception:
             _liquidity = estimate_liquidity_score_sync(symbol, "CRYPTO", df)
+
+    # ── Spread réel broker MT5 pour FOREX/COMMODITY/US_STOCK ──
+    # La couche spread_vs_tp s'abstient sans donnée ; le bridge publie
+    # le spread courant (points × point / prix). Timeout court + None
+    # si indisponible — un scan ne doit jamais attendre le bridge.
+    if _asset_type_for_risk in ("FOREX", "COMMODITY", "US_STOCK") and df is not None and len(df):
+        try:
+            _px = float(df["close"].iloc[-1])
+            _sp = await asyncio.wait_for(
+                fetch_mt5_spread_pct(symbol, _px), timeout=4.0)
+            if _sp is not None and _sp > 0:
+                _liquidity = dict(_liquidity or {})
+                _liquidity["spread_pct"] = _sp
+        except Exception:
+            pass
 
     # ── Phase 0++: Red flags checklist for micro/small cap crypto ──
     _red_flags = None

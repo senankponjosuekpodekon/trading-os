@@ -144,6 +144,28 @@ class TestVolumeGate:
         result = _check_volume_gate(None, "BUY", "CRYPTO", "BTC/USDT")
         assert result["passed"] is True
 
+    def test_unreliable_source_abstains(self):
+        # yfinance métaux publie du volume nul — le gate doit s'abstenir,
+        # pas rejeter sur une donnée cassée.
+        df = _make_df()
+        df.loc[df.index[-2], "volume"] = 0
+        for src in ("yfinance", "deriv_ws", "synthetic"):
+            r = _check_volume_gate(df, "BUY", "GOLD", "XAU/USD", price_source=src)
+            assert r["passed"] is True, src
+
+    def test_mt5_threshold_relaxed(self):
+        # tick_volume ≠ volume réel : le seuil MT5 est 0.4, pas 0.5.
+        df = _make_df()
+        df.loc[df.index[-2], "volume"] = 550  # ratio ~0.44 : > 0.4 (mt5) mais < 0.5 (binance)
+        r = _check_volume_gate(df, "BUY", "FOREX", "EUR/USD", price_source="mt5")
+        assert r["passed"] is True
+
+    def test_synthetic_asset_exempt(self):
+        df = _make_df()
+        df.loc[df.index[-2], "volume"] = 0
+        r = _check_volume_gate(df, "BUY", "SYNTHETIC", "V75")
+        assert r["passed"] is True
+
 
 # ── Layer 6: Spread vs TP ────────────────────────────────────────────
 class TestSpreadFilter:
@@ -158,6 +180,14 @@ class TestSpreadFilter:
     def test_spread_ok(self):
         result = _check_spread_vs_tp("CRYPTO", {"spread_score": 30}, 100, 110)
         assert result["passed"] is True
+
+    def test_explicit_spread_pct_all_markets(self):
+        # Le spread_pct explicite (bridge MT5) s'applique à tout marché —
+        # plus réservé au crypto.
+        r = _check_spread_vs_tp("GOLD", {"spread_pct": 1.0}, 100, 101)  # 100% du TP
+        assert r["passed"] is False
+        r2 = _check_spread_vs_tp("GOLD", {"spread_pct": 0.01}, 100, 105)
+        assert r2["passed"] is True
 
 
 # ── Layer 7: Event freeze ────────────────────────────────────────────
@@ -177,6 +207,22 @@ class TestEventFreeze:
     def test_no_context_passes(self):
         result = _check_event_freeze(None)
         assert result["passed"] is True
+
+    def test_synthetic_never_frozen(self):
+        ctx = {"macro_risk": True, "next_event": {"title": "NFP"}}
+        assert _check_event_freeze(ctx, "SYNTHETIC")["passed"] is True
+        assert _check_event_freeze(ctx, "BRVM")["passed"] is True
+
+    def test_opec_only_freezes_commodity(self):
+        ctx = {"macro_risk": True, "next_event": {"title": "OPEC meeting"}}
+        assert _check_event_freeze(ctx, "COMMODITY")["passed"] is False
+        assert _check_event_freeze(ctx, "FOREX")["passed"] is True
+        assert _check_event_freeze(ctx, "GOLD")["passed"] is True
+
+    def test_nfp_freezes_usd_markets(self):
+        ctx = {"macro_risk": True, "next_event": {"title": "US CPI release"}}
+        for t in ("FOREX", "GOLD", "CRYPTO", "US_STOCK"):
+            assert _check_event_freeze(ctx, t)["passed"] is False
 
 
 # ── Layer 8: Extreme regime ──────────────────────────────────────────
@@ -368,6 +414,20 @@ class TestDxyMacro:
     def test_non_gold_passes(self):
         result = _check_dxy_macro("CRYPTO", {"momentum": 1.0}, "BUY")
         assert result["passed"] is True
+
+    def test_forex_usd_quote_inverse_correlation(self):
+        # EUR/USD : le dollar est la devise de cotation → corrélation
+        # inverse, comme l'or. BUY pénalisé quand DXY monte.
+        r = _check_dxy_macro("FOREX", {"momentum": 0.5}, "BUY", "EUR/USD")
+        assert r.get("dxy_penalty", 0) > 0
+
+    def test_forex_usd_base_direct_correlation(self):
+        # USD/JPY : le dollar est la devise de base → corrélation
+        # directe. BUY pénalisé quand DXY Baisse, pas quand il monte.
+        r_up = _check_dxy_macro("FOREX", {"momentum": 0.5}, "BUY", "USD/JPY")
+        assert r_up.get("dxy_penalty", 0) == 0
+        r_dn = _check_dxy_macro("FOREX", {"momentum": -0.5}, "BUY", "USD/JPY")
+        assert r_dn.get("dxy_penalty", 0) > 0
 
 
 # ── Integration: apply_quality_gate ──────────────────────────────────

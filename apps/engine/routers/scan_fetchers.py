@@ -219,6 +219,46 @@ async def _mt5_resolve(symbol: str) -> Optional[str]:
     return None
 
 
+_mt5_spread_cache: dict[str, tuple[float, tuple[float, float]]] = {}
+_MT5_SPREAD_TTL = 3600.0  # le spread broker ne varie pas à la minute
+
+
+async def fetch_mt5_spread_pct(symbol: str, price: float) -> Optional[float]:
+    """Spread courant du broker en % du prix — alimente la couche
+    spread_vs_tp du quality gate pour les actifs MT5 (forex/métaux/
+    indices), qui sinon s'abstient faute de donnée. Cache 1h : le
+    spread ne doit pas coûter un appel bridge par scan. None si le
+    bridge est down, le symbole absent ou le spread non publié —
+    l'appelant s'abstient alors, jamais de rejet sur du vide."""
+    if not price or price <= 0:
+        return None
+    try:
+        deriv_sym = await _mt5_resolve(symbol)
+    except Exception:
+        return None
+    if not deriv_sym:
+        return None
+    cached = _mt5_spread_cache.get(deriv_sym)
+    if cached and time.monotonic() - cached[0] < _MT5_SPREAD_TTL:
+        spread_points, point = cached[1]
+        return spread_points * point / price * 100.0
+    try:
+        url, headers = _mt5_bridge_env()
+        client = _get_http_client(pool=5, name="mt5bridge")
+        r = await client.get(f"{url}/contract/{deriv_sym}", headers=headers, timeout=10.0)
+        if r.status_code != 200:
+            return None
+        c = r.json()
+        spread_points = float(c.get("spread") or 0)
+        point = float(c.get("point") or 0)
+        if spread_points <= 0 or point <= 0:
+            return None
+        _mt5_spread_cache[deriv_sym] = (time.monotonic(), (spread_points, point))
+    except Exception:
+        return None
+    return spread_points * point / price * 100.0
+
+
 @rate_limit(max_concurrent=8, min_delay=0.05)
 async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Optional[pd.DataFrame]:
     """Bougies lues sur le terminal MT5 (même feed que l'exécution) — les

@@ -203,7 +203,7 @@ def _apply_trigger(
 def parse_rules(rules_json: dict) -> StrategyRules:
     """Convertit le dict JSON de règles en objet StrategyRules."""
     r = StrategyRules()
-    valid_fields = set(r.__dataclass_fields__.keys())
+    valid_fields = set(r.__dataclass_fields__.keys()) | {"notes"}
     for key, val in rules_json.items():
         if key in valid_fields:
             setattr(r, key, val)

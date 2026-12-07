@@ -165,7 +165,7 @@ def broker_contract():
                            volume_step=0.01, digits=5, point=0.00001, trade_tick_size=0.00001,
                            trade_tick_value=1, trade_tick_value_profit=1, trade_tick_value_loss=1,
                            trade_stops_level=10, trade_freeze_level=0, trade_calc_mode=0,
-                           trade_mode=4, filling_mode=3, currency_base="EUR", currency_profit="USD",
+                           trade_mode=4, filling_mode=3, spread=12, currency_base="EUR", currency_profit="USD",
                            currency_margin="EUR", margin_initial=0, margin_maintenance=0, volume_limit=0)
 
 

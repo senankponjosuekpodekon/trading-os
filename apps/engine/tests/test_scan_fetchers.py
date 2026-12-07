@@ -58,3 +58,74 @@ def test_fetch_klines_fallback_returns_none_when_all_fail():
         df = asyncio.run(fetch_klines_fallback("XXX/USD", "1h"))
 
     assert df is None
+
+
+# ── fetch_mt5_spread_pct ─────────────────────────────────────────────
+from routers import scan_fetchers as sf
+
+
+def _reset_spread_cache():
+    sf._mt5_spread_cache.clear()
+
+
+class _Resp:
+    def __init__(self, status=200, payload=None):
+        self.status_code = status
+        self._p = payload or {}
+
+    def json(self):
+        return self._p
+
+
+def _client(resp=None, exc=None):
+    c = AsyncMock()
+    if exc is not None:
+        c.get = AsyncMock(side_effect=exc)
+    else:
+        c.get = AsyncMock(return_value=resp)
+    return c
+
+
+def test_spread_pct_computed_from_contract():
+    _reset_spread_cache()
+    resp = _Resp(200, {"spread": 30, "point": 0.01})
+    with patch.object(sf, "_mt5_resolve", AsyncMock(return_value="XAUUSD")), \
+         patch.object(sf, "_mt5_bridge_env", return_value=("http://b", {})), \
+         patch.object(sf, "_get_http_client", return_value=_client(resp)):
+        r = asyncio.run(sf.fetch_mt5_spread_pct("XAU/USD", 2000.0))
+    # 30 * 0.01 / 2000 * 100 = 0.015 %
+    assert r == 30 * 0.01 / 2000.0 * 100.0
+
+
+def test_spread_pct_uses_cache():
+    _reset_spread_cache()
+    sf._mt5_spread_cache["EURUSD"] = (
+        sf.time.monotonic(), (12, 0.0001))
+    client = _client(_Resp(500))
+    with patch.object(sf, "_mt5_resolve", AsyncMock(return_value="EURUSD")), \
+         patch.object(sf, "_get_http_client", return_value=client):
+        r = asyncio.run(sf.fetch_mt5_spread_pct("EUR/USD", 1.10))
+    assert r is not None
+    client.get.assert_not_called()
+
+
+def test_spread_pct_none_on_invalid_inputs():
+    _reset_spread_cache()
+    assert asyncio.run(sf.fetch_mt5_spread_pct("XAU/USD", 0)) is None
+    with patch.object(sf, "_mt5_resolve", AsyncMock(return_value=None)):
+        assert asyncio.run(sf.fetch_mt5_spread_pct("NOPE", 100.0)) is None
+    with patch.object(sf, "_mt5_resolve", AsyncMock(side_effect=RuntimeError("x"))):
+        assert asyncio.run(sf.fetch_mt5_spread_pct("XAU/USD", 100.0)) is None
+
+
+def test_spread_pct_none_on_bridge_failures():
+    _reset_spread_cache()
+    for resp, exc in (
+        (_Resp(404), None),
+        (_Resp(200, {"spread": 0, "point": 0.01}), None),
+        (None, RuntimeError("conn")),
+    ):
+        with patch.object(sf, "_mt5_resolve", AsyncMock(return_value="XAUUSD")), \
+             patch.object(sf, "_mt5_bridge_env", return_value=("http://b", {})), \
+             patch.object(sf, "_get_http_client", return_value=_client(resp, exc)):
+            assert asyncio.run(sf.fetch_mt5_spread_pct("XAU/USD", 2000.0)) is None

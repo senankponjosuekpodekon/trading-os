@@ -342,7 +342,8 @@ def _contract_data(info):
                "tick_value_loss": "trade_tick_value_loss", "margin_initial": "margin_initial",
                "margin_maintenance": "margin_maintenance", "volume_limit": "volume_limit"}
     integers = {"digits": "digits", "stops_level": "trade_stops_level", "freeze_level": "trade_freeze_level",
-                "trade_calc_mode": "trade_calc_mode", "trade_mode": "trade_mode", "filling_mode": "filling_mode"}
+                "trade_calc_mode": "trade_calc_mode", "trade_mode": "trade_mode", "filling_mode": "filling_mode",
+                "spread": "spread"}
     data = {key: _number(getattr(info, attr)) for key, attr in numbers.items()}
     if any(value < 0 for value in data.values()) or any(data[key] <= 0 for key in ("contract_size", "volume_min", "volume_max", "volume_step", "point")):
         raise ValueError()

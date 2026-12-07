@@ -23,6 +23,22 @@ def test_parse_rules_override():
     assert r.rsi_overbought == 80.0
 
 
+def test_parse_rules_ignores_notes_without_warning(caplog):
+    # `notes` est un champ documentaire du seed — accepté sans warning.
+    import logging
+    with caplog.at_level(logging.WARNING):
+        r = parse_rules({"ema_fast": 10, "notes": "doc"})
+    assert r.ema_fast == 10
+    assert not any("unknown" in rec.message.lower() for rec in caplog.records)
+
+
+def test_parse_rules_unknown_key_still_warns(caplog):
+    import logging
+    with caplog.at_level(logging.WARNING):
+        parse_rules({"not_a_field": 1})
+    assert any("unknown" in rec.message.lower() for rec in caplog.records)
+
+
 def _default_indicators(close: float = 100.0, ema20=110.0, ema50=105.0, ema200=100.0, rsi=25.0, atr=2.0, volume_ratio=1.5):
     return {
         "close": close,
