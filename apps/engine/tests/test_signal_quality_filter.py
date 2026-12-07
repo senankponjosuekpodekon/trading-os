@@ -203,21 +203,38 @@ class TestExtremeRegime:
 class TestWickBody:
     def test_buy_with_large_upper_wick_rejected(self):
         df = _make_df(n=5)
-        df.loc[df.index[-1], "open"] = 100
-        df.loc[df.index[-1], "close"] = 101
-        df.loc[df.index[-1], "high"] = 105
-        df.loc[df.index[-1], "low"] = 99.5
+        # Le gate mesure la dernière bougie CLÔTURÉE (iloc[-2])
+        df.loc[df.index[-2], "open"] = 100
+        df.loc[df.index[-2], "close"] = 101
+        df.loc[df.index[-2], "high"] = 105
+        df.loc[df.index[-2], "low"] = 99.5
         result = _check_wick_body(df, "BUY")
         assert result["passed"] is False
 
     def test_sell_with_large_lower_wick_rejected(self):
         df = _make_df(n=5)
-        df.loc[df.index[-1], "open"] = 101
-        df.loc[df.index[-1], "close"] = 100
-        df.loc[df.index[-1], "high"] = 101.5
-        df.loc[df.index[-1], "low"] = 95
+        df.loc[df.index[-2], "open"] = 101
+        df.loc[df.index[-2], "close"] = 100
+        df.loc[df.index[-2], "high"] = 101.5
+        df.loc[df.index[-2], "low"] = 95
         result = _check_wick_body(df, "SELL")
         assert result["passed"] is False
+
+    def test_forming_bar_wick_ignored(self):
+        df = _make_df(n=5)
+        df.loc[df.index[-1], "open"] = 100
+        df.loc[df.index[-1], "close"] = 101
+        df.loc[df.index[-1], "high"] = 105
+        result = _check_wick_body(df, "BUY")
+        assert result["passed"] is True
+
+    def test_synthetic_wick_exempt(self):
+        df = _make_df(n=5)
+        df.loc[df.index[-2], "open"] = 100
+        df.loc[df.index[-2], "close"] = 101
+        df.loc[df.index[-2], "high"] = 105
+        result = _check_wick_body(df, "BUY", "SYNTHETIC")
+        assert result["passed"] is True
 
     def test_normal_candle_passes(self):
         df = _make_df()

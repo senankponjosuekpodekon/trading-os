@@ -186,8 +186,26 @@ def _check_liquidity(asset_type: str, liquidity_data: Optional[dict]) -> dict:
 # ════════════════════════════════════════════════════════════════════
 # LAYER 3b — Volume gate (with BRVM per-symbol normalization)
 # ════════════════════════════════════════════════════════════════════
-def _check_volume_gate(df, signal: str, asset_type: str = "", symbol: str = "") -> dict:
+# Sources dont le "volume" ne mesure pas des unités échangées :
+# yfinance métaux/forex ≈ 0 ou absent ; tick_volume MT5 = nb de ticks ;
+# synthétiques Deriv = bruit de ticks. Rejeter dessus = faux négatifs.
+_VOLUME_UNRELIABLE_SOURCES = {"yfinance", "deriv_ws", "synthetic"}
+# MT5 tick_volume : corrélé au volume réel mais de magnitude différente
+# — seuil assoupli en attendant le recalibrage par percentiles.
+_VOLUME_SOURCE_MIN_RATIO = {
+    "mt5": 0.4,
+    "binance": 0.5,
+}
+_VOLUME_EXEMPT_ASSET_TYPES = {"SYNTHETIC"}
+
+
+def _check_volume_gate(df, signal: str, asset_type: str = "", symbol: str = "",
+                       price_source: Optional[str] = None) -> dict:
     if df is None or "volume" not in df.columns or len(df) < 20:
+        return {"passed": True, "reason": None, "layer": "volume"}
+    if asset_type in _VOLUME_EXEMPT_ASSET_TYPES:
+        return {"passed": True, "reason": None, "layer": "volume"}
+    if price_source in _VOLUME_UNRELIABLE_SOURCES:
         return {"passed": True, "reason": None, "layer": "volume"}
 
     try:
@@ -206,7 +224,7 @@ def _check_volume_gate(df, signal: str, asset_type: str = "", symbol: str = "") 
         vol_ratio = recent_vol / avg_vol
 
         # BRVM: structurally thin volume — use per-symbol 50-period avg
-        min_ratio = 0.5
+        min_ratio = _VOLUME_SOURCE_MIN_RATIO.get(price_source, 0.5)
         target_ratio = MIN_VOLUME_RATIO
         if asset_type == "BRVM":
             min_ratio = 0.3
@@ -242,12 +260,19 @@ def _check_spread_vs_tp(asset_type: str, liquidity_data: Optional[dict],
                         entry: Optional[float], tp1: Optional[float]) -> dict:
     if not liquidity_data or entry is None or tp1 is None:
         return {"passed": True, "reason": None, "layer": "spread"}
-    if asset_type != "CRYPTO":
-        return {"passed": True, "reason": None, "layer": "spread"}
 
-    spread_score = liquidity_data.get("spread_score", 15.0)
-    spread_pct_map = {30: 0.01, 25: 0.05, 20: 0.1, 10: 0.5, 5: 1.0, 0: 2.0}
-    spread_pct = spread_pct_map.get(int(spread_score), 0.1)
+    # Spread explicite (ex: bridge MT5 symbol_info, % du prix) prioritaire.
+    # Sinon proxy par score — calibré Binance, appliqué aux autres marchés
+    # faute de mieux : l'approximation vaut mieux que l'angle mort.
+    explicit_spread = liquidity_data.get("spread_pct")
+    if explicit_spread is not None:
+        spread_pct = float(explicit_spread)
+    elif asset_type != "CRYPTO":
+        return {"passed": True, "reason": None, "layer": "spread"}
+    else:
+        spread_score = liquidity_data.get("spread_score", 15.0)
+        spread_pct_map = {30: 0.01, 25: 0.05, 20: 0.1, 10: 0.5, 5: 1.0, 0: 2.0}
+        spread_pct = spread_pct_map.get(int(spread_score), 0.1)
 
     tp_distance = abs(tp1 - entry)
     tp_distance_pct = (tp_distance / entry) * 100 if entry > 0 else 0
@@ -269,8 +294,21 @@ def _check_spread_vs_tp(asset_type: str, liquidity_data: Optional[dict],
 # ════════════════════════════════════════════════════════════════════
 # LAYER 7 — Event freeze (news filter unification)
 # ════════════════════════════════════════════════════════════════════
-def _check_event_freeze(news_context: Optional[dict]) -> dict:
-    if not news_context:
+# Event → marchés sensibles. Les synthétiques Deriv (prix générés) et la
+# BRVM (décorrélée des news US) ne sont jamais gelés par le calendrier.
+_EVENT_MARKET_MAP = [
+    (("opec", "eia", "crude", "inventor", "petroleum"), {"COMMODITY"}),
+    (("ecb", "boe", "boj"), {"FOREX", "INDICES"}),
+    (("nfp", "nonfarm", "cpi", "ppi", "inflation", "fomc", "fed ",
+      "rate decision", "gdp", "retail sales", "payroll"),
+     {"FOREX", "GOLD", "COMMODITY", "INDICES", "US_STOCK", "CRYPTO"}),
+]
+_EVENT_EXEMPT_ASSET_TYPES = {"SYNTHETIC", "BRVM"}
+_EVENT_DEFAULT_MARKETS = {"FOREX", "GOLD", "COMMODITY", "INDICES", "US_STOCK", "CRYPTO"}
+
+
+def _check_event_freeze(news_context: Optional[dict], asset_type: str = "") -> dict:
+    if not news_context or asset_type in _EVENT_EXEMPT_ASSET_TYPES:
         return {"passed": True, "reason": None, "layer": "event_freeze"}
 
     macro_risk = news_context.get("macro_risk", False)
@@ -279,11 +317,22 @@ def _check_event_freeze(news_context: Optional[dict]) -> dict:
     if macro_risk:
         next_event = news_context.get("next_event", {})
         ev_title = next_event.get("title", "unknown") if isinstance(next_event, dict) else "unknown"
-        return {
-            "passed": False,
-            "reason": f"Event freeze — high-impact event imminent ({ev_title})",
-            "layer": "event_freeze",
-        }
+        # Veto ciblé : seuls les marchés réellement sensibles à cet event
+        # sont gelés — un NFP ne doit pas suspendre les synthétiques.
+        title_l = str(ev_title).lower()
+        markets = _EVENT_DEFAULT_MARKETS
+        for keywords, mkt in _EVENT_MARKET_MAP:
+            if any(k in title_l for k in keywords):
+                markets = mkt
+                break
+        # Asset type inconnu/vide → comportement conservateur : gel.
+        if not asset_type or asset_type in markets:
+            return {
+                "passed": False,
+                "reason": f"Event freeze — high-impact event imminent ({ev_title})",
+                "layer": "event_freeze",
+            }
+        return {"passed": True, "reason": None, "layer": "event_freeze"}
 
     if post_news:
         return {
@@ -297,8 +346,12 @@ def _check_event_freeze(news_context: Optional[dict]) -> dict:
 # ════════════════════════════════════════════════════════════════════
 # LAYER 8 — Extreme regime (ATR > 90th percentile → stand-aside)
 # ════════════════════════════════════════════════════════════════════
-def _check_extreme_regime(df, atr_value: Optional[float], regime: Optional[dict]) -> dict:
+def _check_extreme_regime(df, atr_value: Optional[float], regime: Optional[dict],
+                          asset_type: str = "") -> dict:
     if df is None or len(df) < 100:
+        return {"passed": True, "reason": None, "layer": "extreme_regime"}
+    # Vol déterministe (V75=VOL 75 fixe) : le percentile ne mesure rien.
+    if asset_type == "SYNTHETIC":
         return {"passed": True, "reason": None, "layer": "extreme_regime"}
 
     try:
@@ -331,15 +384,21 @@ def _check_extreme_regime(df, atr_value: Optional[float], regime: Optional[dict]
 # ════════════════════════════════════════════════════════════════════
 # LAYER 9 — Wick/body ratio (false breakout detection)
 # ════════════════════════════════════════════════════════════════════
-def _check_wick_body(df, signal: str) -> dict:
-    if df is None or len(df) < 1:
+def _check_wick_body(df, signal: str, asset_type: str = "") -> dict:
+    if df is None or len(df) < 2:
+        return {"passed": True, "reason": None, "layer": "wick_body"}
+    # Synthétiques (prix générés, pas de chasse aux stops) et BRVM
+    # (peu de trades → mèches aléatoires) : la couche ne mesure rien.
+    if asset_type in ("SYNTHETIC", "BRVM"):
         return {"passed": True, "reason": None, "layer": "wick_body"}
 
     try:
-        open_v = float(df["open"].iloc[-1])
-        close_v = float(df["close"].iloc[-1])
-        high_v = float(df["high"].iloc[-1])
-        low_v = float(df["low"].iloc[-1])
+        # Dernière bougie CLÔTURÉE — la bougie en cours a une mèche
+        # incomplète qui rejette structurellement les vrais breakouts.
+        open_v = float(df["open"].iloc[-2])
+        close_v = float(df["close"].iloc[-2])
+        high_v = float(df["high"].iloc[-2])
+        low_v = float(df["low"].iloc[-2])
 
         body = abs(close_v - open_v)
         if body <= 0:
@@ -377,8 +436,12 @@ def _check_wick_body(df, signal: str) -> dict:
 # ════════════════════════════════════════════════════════════════════
 # LAYER 10 — VWAP filter (penalize signals against intraday VWAP)
 # ════════════════════════════════════════════════════════════════════
-def _check_vwap(df, signal: str, entry: Optional[float]) -> dict:
+def _check_vwap(df, signal: str, entry: Optional[float], asset_type: str = "") -> dict:
     if df is None or len(df) < 20 or entry is None:
+        return {"passed": True, "reason": None, "layer": "vwap"}
+    # VWAP sans volume réel = prix moyen pondéré de ticks — pas un
+    # niveau institutionnel. Abstention sur synthétiques.
+    if asset_type == "SYNTHETIC":
         return {"passed": True, "reason": None, "layer": "vwap"}
     if "high" not in df.columns or "low" not in df.columns or "volume" not in df.columns:
         return {"passed": True, "reason": None, "layer": "vwap"}
@@ -414,8 +477,13 @@ def _check_vwap(df, signal: str, entry: Optional[float]) -> dict:
 # ════════════════════════════════════════════════════════════════════
 # LAYER 11 — CVD/OBV divergence detection
 # ════════════════════════════════════════════════════════════════════
-def _check_cvd_obv_divergence(df, signal: str) -> dict:
+def _check_cvd_obv_divergence(df, signal: str, asset_type: str = "",
+                              price_source: Optional[str] = None) -> dict:
     if df is None or "volume" not in df.columns or len(df) < DIVERGENCE_LOOKBACK:
+        return {"passed": True, "reason": None, "layer": "divergence"}
+    # OBV/CVD sur du volume non transactionnel (ticks, volume yfinance
+    # nul) mesure du bruit — abstention, jamais de rejet sur du faux.
+    if asset_type == "SYNTHETIC" or price_source in _VOLUME_UNRELIABLE_SOURCES:
         return {"passed": True, "reason": None, "layer": "divergence"}
 
     try:
@@ -538,21 +606,32 @@ def _check_funding_rate(asset_type: str, onchain_context: Optional[dict], signal
 # ════════════════════════════════════════════════════════════════════
 # LAYER 14 — DXY macro gate (gold)
 # ════════════════════════════════════════════════════════════════════
-def _check_dxy_macro(asset_type: str, dxy_data: Optional[dict], signal: str) -> dict:
-    if asset_type != "GOLD" or not dxy_data:
+def _check_dxy_macro(asset_type: str, dxy_data: Optional[dict], signal: str,
+                     symbol: str = "") -> dict:
+    if not dxy_data or asset_type not in ("GOLD", "FOREX"):
         return {"passed": True, "reason": None, "layer": "dxy_macro"}
+
+    # Corrélation inverse au dollar : GOLD et les paires XXX/USD.
+    # USD/XXX (USD/JPY…) est en corrélation DIRECTE — le signe s'inverse.
+    usd_base = symbol.upper().startswith("USD/")
+    inverse = not usd_base
 
     try:
         momentum = float(dxy_data.get("momentum", 0) or dxy_data.get("change_pct", 0) or 0)
     except (TypeError, ValueError):
         return {"passed": True, "reason": None, "layer": "dxy_macro"}
 
-    if momentum > DXY_CONFLICT_THRESHOLD and signal == "BUY":
+    conflict_buy = momentum > DXY_CONFLICT_THRESHOLD
+    conflict_sell = momentum < -DXY_CONFLICT_THRESHOLD
+    if not inverse:
+        conflict_buy, conflict_sell = conflict_sell, conflict_buy
+
+    if conflict_buy and signal == "BUY":
         return {
             "passed": True, "reason": None, "layer": "dxy_macro",
-            "dxy_penalty": min(0.15, momentum * 0.05),
+            "dxy_penalty": min(0.15, abs(momentum) * 0.05),
         }
-    if momentum < -DXY_CONFLICT_THRESHOLD and signal == "SELL":
+    if conflict_sell and signal == "SELL":
         return {
             "passed": True, "reason": None, "layer": "dxy_macro",
             "dxy_penalty": min(0.15, abs(momentum) * 0.05),
@@ -791,8 +870,10 @@ def apply_quality_gate(
             total_penalty += 0.10
             flags.append("Positionnement dérivés adverse (funding/OI/retail)")
 
-    # Layer 3b — Volume gate (with BRVM normalization)
-    vol_result = _check_volume_gate(df, signal, asset_type, symbol)
+    # Layer 3b — Volume gate (with BRVM normalization + source-aware)
+    _price_source = getattr(df, "attrs", {}).get("provider") if df is not None else None
+    vol_result = _check_volume_gate(df, signal, asset_type, symbol,
+                                    price_source=_price_source)
     if not vol_result["passed"]:
         rejected.append(vol_result)
     else:
@@ -812,7 +893,7 @@ def apply_quality_gate(
             layer_scores["spread"] = max(0, 100 - int(spread_of_tp * 3))
 
     # Layer 7 — Event freeze
-    event_result = _check_event_freeze(news_context)
+    event_result = _check_event_freeze(news_context, asset_type)
     if not event_result["passed"]:
         rejected.append(event_result)
     else:
@@ -822,7 +903,7 @@ def apply_quality_gate(
         layer_scores["event_freeze"] = 80
 
     # Layer 8 — Extreme regime
-    extreme_result = _check_extreme_regime(df, atr_value, regime)
+    extreme_result = _check_extreme_regime(df, atr_value, regime, asset_type)
     if not extreme_result["passed"]:
         rejected.append(extreme_result)
     else:
@@ -832,7 +913,7 @@ def apply_quality_gate(
         layer_scores["extreme_regime"] = 60 if extreme_result.get("extreme_penalty") else 100
 
     # Layer 9 — Wick/body ratio
-    wick_result = _check_wick_body(df, signal)
+    wick_result = _check_wick_body(df, signal, asset_type)
     if not wick_result["passed"]:
         rejected.append(wick_result)
     else:
@@ -842,7 +923,7 @@ def apply_quality_gate(
         layer_scores["wick_body"] = 100 - int(wick_result.get("wick_penalty", 0) * 200)
 
     # Layer 10 — VWAP
-    vwap_result = _check_vwap(df, signal, entry)
+    vwap_result = _check_vwap(df, signal, entry, asset_type)
     if not vwap_result["passed"]:
         rejected.append(vwap_result)
     else:
@@ -852,7 +933,8 @@ def apply_quality_gate(
         layer_scores["vwap"] = 100 - int(vwap_result.get("vwap_penalty", 0) * 200)
 
     # Layer 11 — CVD/OBV divergence
-    div_result = _check_cvd_obv_divergence(df, signal)
+    div_result = _check_cvd_obv_divergence(df, signal, asset_type,
+                                           price_source=_price_source)
     if not div_result["passed"]:
         rejected.append(div_result)
     else:
@@ -879,7 +961,7 @@ def apply_quality_gate(
         layer_scores["funding"] = 100 - int(funding_result.get("funding_penalty", 0) * 200)
 
     # Layer 14 — DXY macro (gold)
-    dxy_result = _check_dxy_macro(asset_type, dxy_data, signal)
+    dxy_result = _check_dxy_macro(asset_type, dxy_data, signal, symbol)
     if not dxy_result["passed"]:
         rejected.append(dxy_result)
     else:
