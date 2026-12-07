@@ -252,8 +252,10 @@ describe('SignalTrackerService', () => {
       };
 
       mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      // Close à 108 → le prix a cassé hors de la bande entrée±0.75×stop
+      // (|108-100| = 8 > 7.5) : la thèse n'est plus en formation → EXPIRED.
       mockCandleRepo.getSince.mockResolvedValue([
-        { openTime: new Date('2024-01-02').getTime(), open: 95, high: 105, low: 95, close: 100 },
+        { openTime: new Date('2024-01-02').getTime(), open: 103, high: 110, low: 102, close: 108 },
       ]);
 
       await service.processSignal('1');
@@ -264,6 +266,83 @@ describe('SignalTrackerService', () => {
             signalId: '1',
             type: 'EXPIRED',
           })]),
+        })
+      );
+    });
+
+    it('should extend TTL once when price is still ranging around entry', async () => {
+      const createdAt = new Date('2024-01-01T00:00:00Z');
+      const expiresAt = new Date('2024-01-01T06:00:00Z'); // TTL 6h
+      const signal = {
+        id: '1',
+        signal: 'BUY',
+        entryPrice: 100,
+        stopLoss: 90,            // stopDist 10 → bande ±7.5
+        takeProfit1: 110,
+        executionStatus: 'PENDING',
+        lastProcessedCandle: null,
+        asset: { symbol: 'BTC/USDT' },
+        timeframe: '1h',
+        createdAt,
+        expiresAt,
+        executionEvents: [],
+        metadata: {},
+      };
+
+      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      // Close à 103 → |103-100| = 3 ≤ 7.5 : range autour de l'entrée,
+      // la thèse se forme encore → extension d'un demi-TTL (3h).
+      mockCandleRepo.getSince.mockResolvedValue([
+        { openTime: new Date('2024-01-01T07:00:00Z').getTime(), open: 102, high: 104, low: 101, close: 103 },
+      ]);
+
+      await service.processSignal('1');
+
+      // Pas d'event EXPIRED, et expiresAt prolongé de 3h
+      expect(mockPrisma.signalExecutionEvent.createMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.arrayContaining([expect.objectContaining({ type: 'EXPIRED' })]),
+        })
+      );
+      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            expiresAt: new Date('2024-01-01T09:00:00Z'),
+            metadata: expect.objectContaining({ ttl_extensions: 1 }),
+          }),
+        })
+      );
+    });
+
+    it('should expire after max TTL extensions even if still ranging', async () => {
+      const createdAt = new Date('2024-01-01T00:00:00Z');
+      const expiresAt = new Date('2024-01-01T06:00:00Z');
+      const signal = {
+        id: '1',
+        signal: 'BUY',
+        entryPrice: 100,
+        stopLoss: 90,
+        takeProfit1: 110,
+        executionStatus: 'PENDING',
+        lastProcessedCandle: null,
+        asset: { symbol: 'BTC/USDT' },
+        timeframe: '1h',
+        createdAt,
+        expiresAt,
+        executionEvents: [],
+        metadata: { ttl_extensions: 2 }, // déjà 2 extensions
+      };
+
+      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+      mockCandleRepo.getSince.mockResolvedValue([
+        { openTime: new Date('2024-01-01T07:00:00Z').getTime(), open: 102, high: 104, low: 101, close: 103 },
+      ]);
+
+      await service.processSignal('1');
+
+      expect(mockPrisma.signalExecutionEvent.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.arrayContaining([expect.objectContaining({ type: 'EXPIRED' })]),
         })
       );
     });
