@@ -129,3 +129,49 @@ def test_spread_pct_none_on_bridge_failures():
              patch.object(sf, "_mt5_bridge_env", return_value=("http://b", {})), \
              patch.object(sf, "_get_http_client", return_value=_client(resp, exc)):
             assert asyncio.run(sf.fetch_mt5_spread_pct("XAU/USD", 2000.0)) is None
+
+
+def test_reset_http_client_drops_poisoned_pool():
+    fake = AsyncMock()
+    sf._clients["mt5bridge"] = fake
+    asyncio.run(sf._reset_http_client("mt5bridge"))
+    assert "mt5bridge" not in sf._clients
+    fake.aclose.assert_awaited_once()
+    asyncio.run(sf._reset_http_client("mt5bridge"))  # no-op when absent
+
+
+def test_spread_pct_resets_pool_on_pooltimeout():
+    import httpx
+    _reset_spread_cache()
+    client = _client(exc=httpx.PoolTimeout(""))
+    with patch.object(sf, "_mt5_resolve", AsyncMock(return_value="XAUUSD")), \
+         patch.object(sf, "_mt5_bridge_env", return_value=("http://b", {})), \
+         patch.object(sf, "_get_http_client", return_value=client), \
+         patch.object(sf, "_reset_http_client", AsyncMock()) as rst:
+        assert asyncio.run(sf.fetch_mt5_spread_pct("XAU/USD", 2000.0)) is None
+    rst.assert_awaited_once_with("mt5bridge")
+
+
+def test_mt5_klines_resets_pool_on_pooltimeout():
+    import httpx
+    client = _client(exc=httpx.PoolTimeout(""))
+    with patch.object(sf, "_mt5_resolve", AsyncMock(return_value="XAUUSD")), \
+         patch.object(sf, "_mt5_bridge_env", return_value=("http://b", {})), \
+         patch.object(sf, "_get_http_client", return_value=client), \
+         patch.object(sf, "_reset_http_client", AsyncMock()) as rst:
+        assert asyncio.run(sf.fetch_mt5_klines("XAU/USD", "1h")) is None
+    rst.assert_awaited_once_with("mt5bridge")
+
+
+def test_batch_prefetch_resets_pool_on_pooltimeout():
+    import httpx
+    client = AsyncMock()
+    client.post = AsyncMock(side_effect=httpx.PoolTimeout(""))
+    with patch.object(sf, "_provider_order", return_value=["mt5"]), \
+         patch.dict(os.environ, {"MT5_BRIDGE_TOKEN": "t"}), \
+         patch.object(sf, "_mt5_resolve", AsyncMock(return_value="XAUUSD")), \
+         patch.object(sf, "_mt5_bridge_env", return_value=("http://b", {})), \
+         patch.object(sf, "_get_http_client", return_value=client), \
+         patch.object(sf, "_reset_http_client", AsyncMock()) as rst:
+        assert asyncio.run(sf.prefetch_mt5_klines(["XAU/USD"], "1h")) == 0
+    rst.assert_awaited_once_with("mt5bridge")

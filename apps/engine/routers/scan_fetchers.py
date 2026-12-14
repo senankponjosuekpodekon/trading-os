@@ -48,6 +48,20 @@ def _get_http_client(pool: int = 20, name: str = "shared") -> httpx.AsyncClient:
         _clients[name] = client
     return client
 
+async def _reset_http_client(name: str) -> None:
+    """Drop a poisoned pooled client so the next call recreates it.
+
+    PoolTimeout can persist forever when in-flight requests are cancelled
+    (asyncio.wait_for in scan_analysis) while their connections stay
+    checked out — closing the client releases every leaked slot."""
+    client = _clients.pop(name, None)
+    if client is not None:
+        try:
+            await client.aclose()
+        except Exception:
+            pass
+
+
 def _binance_client() -> httpx.AsyncClient:
     return _get_http_client(pool=20, name="binance")
 
@@ -108,7 +122,11 @@ async def fetch_twelvedata_klines(symbol: str, interval: str, limit: int = 300) 
             if elapsed < _TD_MIN_DELAY:
                 await asyncio.sleep(_TD_MIN_DELAY - elapsed)
             client = _td_client()
-            r = await client.get(url, params=params)
+            try:
+                r = await client.get(url, params=params)
+            except httpx.PoolTimeout:
+                await _reset_http_client("twelvedata")
+                raise
             _td_last_call = time.monotonic()
             r.raise_for_status()
             return r.json()
@@ -193,7 +211,11 @@ async def _mt5_deriv_symbols() -> frozenset:
         return _mt5_symbols_cache[1]
     url, headers = _mt5_bridge_env()
     client = _get_http_client(pool=5, name="mt5bridge")
-    r = await client.get(f"{url}/symbols", headers=headers)
+    try:
+        r = await client.get(f"{url}/symbols", headers=headers)
+    except httpx.PoolTimeout:
+        await _reset_http_client("mt5bridge")
+        raise
     r.raise_for_status()
     names = frozenset(r.json().get("symbols") or [])
     _mt5_symbols_cache = (time.monotonic(), names)
@@ -254,6 +276,9 @@ async def fetch_mt5_spread_pct(symbol: str, price: float) -> Optional[float]:
         if spread_points <= 0 or point <= 0:
             return None
         _mt5_spread_cache[deriv_sym] = (time.monotonic(), (spread_points, point))
+    except httpx.PoolTimeout:
+        await _reset_http_client("mt5bridge")
+        return None
     except Exception:
         return None
     return spread_points * point / price * 100.0
@@ -308,6 +333,8 @@ async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Opti
         logger.info("mt5_klines", symbol=deriv_sym, interval=interval, rows=len(df))
         return df
     except Exception as exc:
+        if isinstance(exc, httpx.PoolTimeout):
+            await _reset_http_client("mt5bridge")
         logger.warning("mt5_klines_error", symbol=deriv_sym, error=str(exc))
         return None
 
@@ -365,6 +392,8 @@ async def prefetch_mt5_klines(symbols: list[str], interval: str, limit: int = 30
         logger.info("mt5_batch_prefetch", interval=interval, requested=len(deriv_syms), loaded=loaded)
         return loaded
     except Exception as exc:
+        if isinstance(exc, httpx.PoolTimeout):
+            await _reset_http_client("mt5bridge")
         # str(exc) est vide sur les timeouts httpx — le type porte l'info.
         logger.warning("mt5_batch_prefetch_error",
                        error=repr(exc), error_type=type(exc).__name__,
@@ -565,9 +594,13 @@ async def _do_binance_klines(symbol: str, interval: str, limit: int = 300) -> Op
 
     async def _do_fetch():
         client = _binance_client()
-        r = await client.get(url)
-        r.raise_for_status()
-        return r.json()
+        try:
+            r = await client.get(url)
+            r.raise_for_status()
+            return r.json()
+        except httpx.PoolTimeout:
+            await _reset_http_client("binance")
+            raise
 
     try:
         data = await retry_async(
