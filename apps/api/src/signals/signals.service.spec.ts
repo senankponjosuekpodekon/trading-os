@@ -378,7 +378,7 @@ describe('SignalsService', () => {
       expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '4h', { strategies: [strategies[1]] });
     });
 
-    it('scheduledIntradayScan ne scanne que les stratégies 15m/1h', async () => {
+    it('scheduledIntradayScan ne scanne que les stratégies 1h', async () => {
       mockPrisma.asset.findMany.mockResolvedValue([{ symbol: 'BTC/USDT' }]);
       const strategies = [
         { id: 's1', name: 'Scalper', rules: {}, analysisTimeframe: '15m', entryTimeframe: '15m' },
@@ -390,9 +390,23 @@ describe('SignalsService', () => {
 
       await service.scheduledIntradayScan();
 
-      expect(triggerScanSpy).toHaveBeenCalledTimes(2);
-      expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '15m', { strategies: [strategies[0]] });
+      expect(triggerScanSpy).toHaveBeenCalledTimes(1);
       expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '1h', { strategies: [strategies[1]] });
+    });
+
+    it('scheduledScalpScan ne scanne que les stratégies 15m', async () => {
+      mockPrisma.asset.findMany.mockResolvedValue([{ symbol: 'BTC/USDT' }]);
+      const strategies = [
+        { id: 's1', name: 'Scalper', rules: {}, analysisTimeframe: '15m', entryTimeframe: '15m' },
+        { id: 's2', name: 'MACD', rules: {}, analysisTimeframe: '1h', entryTimeframe: '1h' },
+      ];
+      mockPrisma.strategy.findMany.mockResolvedValue(strategies);
+      const triggerScanSpy = jest.spyOn(service, 'triggerScan').mockResolvedValue({ saved: [] } as any);
+
+      await service.scheduledScalpScan();
+
+      expect(triggerScanSpy).toHaveBeenCalledTimes(1);
+      expect(triggerScanSpy).toHaveBeenCalledWith(['BTC/USDT'], '15m', { strategies: [strategies[0]] });
     });
 
     it('skips the scan entirely when there are no active assets', async () => {

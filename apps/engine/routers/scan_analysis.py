@@ -1474,6 +1474,7 @@ def analyze_candles(
         onchain_context=onchain.get("context") if onchain else None,
         dxy_data=gold_dxy,
         shock=_shock_info,
+        timeframe=timeframe,
     )
     if not _quality_gate["passed"]:
         _reject_reasons = [r["reason"] for r in _quality_gate["rejected_layers"]]

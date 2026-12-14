@@ -110,11 +110,23 @@ export class SignalsService {
     });
   }
 
-  @Cron('0 */1 * * *', { timeZone: 'UTC' })
+  // Cadence alignée sur le timeframe analysé : un setup 15m scanné
+  // toutes les heures est déjà à moitié mort quand il naît, et dépasse
+  // AUTOEXEC_MAX_AGE_MIN=10 — les signaux scalp doivent être frais.
+  @Cron('*/15 * * * *', { timeZone: 'UTC' })
+  async scheduledScalpScan() {
+    await this._run('SIGNALS_SCALP_SCAN_ENABLED', async () => {
+      this.logger.log('CRON: lancement du scan scalp (15m)');
+      await this._scanActiveAssetsByTimeframe(['15m']);
+      this.health.recordCronRun('scalp-scan', 'ok');
+    });
+  }
+
+  @Cron('*/30 * * * *', { timeZone: 'UTC' })
   async scheduledIntradayScan() {
     await this._run('SIGNALS_INTRADAY_SCAN_ENABLED', async () => {
-      this.logger.log('CRON: lancement du scan intraday horaire (15m/1h)');
-      await this._scanActiveAssetsByTimeframe(['15m', '1h']);
+      this.logger.log('CRON: lancement du scan intraday (1h)');
+      await this._scanActiveAssetsByTimeframe(['1h']);
       this.health.recordCronRun('intraday-scan', 'ok');
     });
   }

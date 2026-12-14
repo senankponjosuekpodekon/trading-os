@@ -80,6 +80,8 @@ SESSION_WINDOWS = {
 
 MIN_VOLUME_RATIO = 1.3
 MAX_SPREAD_PCT_OF_TP = 15.0
+MAX_SPREAD_PCT_OF_TP_INTRADAY = 10.0   # TF <1h : spread ne doit pas dépasser 10% du TP1
+_INTRADAY_TFS = {"1m", "5m", "15m", "30m"}
 EXTREME_ATR_PERCENTILE = 90.0
 MAX_WICK_BODY_RATIO = 2.0
 # Métaux/commodités : les chasses aux stops au-dessus des highs de
@@ -136,7 +138,8 @@ def _is_in_window(hour: int, windows: list[tuple[int, int]]) -> bool:
 # ════════════════════════════════════════════════════════════════════
 # LAYER 2 — Session/timing filter
 # ════════════════════════════════════════════════════════════════════
-def _check_session(asset_type: str, session_info: dict) -> dict:
+def _check_session(asset_type: str, session_info: dict,
+                   timeframe: Optional[str] = None) -> dict:
     windows = SESSION_WINDOWS.get(asset_type)
     hour = session_info.get("hour", datetime.now(timezone.utc).hour)
     is_weekend = session_info.get("is_weekend", False)
@@ -169,6 +172,15 @@ def _check_session(asset_type: str, session_info: dict) -> dict:
 
     optimal = windows.get("optimal", [])
     in_optimal = _is_in_window(hour, optimal)
+    # Intraday (<1h) : hors session optimale les scalps forex/métaux se
+    # font systématiquement piéger par les spreads Asie et les mèches
+    # sans suivi — veto dur là où le swing supporte une pénalité douce.
+    if not in_optimal and timeframe in _INTRADAY_TFS:
+        return {
+            "passed": False,
+            "reason": f"Off-session intraday (UTC hour {hour}) — {asset_type} scalp {timeframe} suspendu",
+            "layer": "session",
+        }
     return {
         "passed": True, "reason": None, "layer": "session",
         "in_optimal": in_optimal,
@@ -270,7 +282,8 @@ def _check_volume_gate(df, signal: str, asset_type: str = "", symbol: str = "",
 # LAYER 6 — Spread/slippage filter
 # ════════════════════════════════════════════════════════════════════
 def _check_spread_vs_tp(asset_type: str, liquidity_data: Optional[dict],
-                        entry: Optional[float], tp1: Optional[float]) -> dict:
+                        entry: Optional[float], tp1: Optional[float],
+                        timeframe: Optional[str] = None) -> dict:
     if not liquidity_data or entry is None or tp1 is None:
         return {"passed": True, "reason": None, "layer": "spread"}
 
@@ -293,7 +306,11 @@ def _check_spread_vs_tp(asset_type: str, liquidity_data: Optional[dict],
         return {"passed": True, "reason": None, "layer": "spread"}
 
     spread_of_tp = (spread_pct / tp_distance_pct) * 100
-    if spread_of_tp > MAX_SPREAD_PCT_OF_TP:
+    # Intraday (<1h) : le spread mange une part structurelle d'un TP
+    # court — seuil resserré pour ne pas valider un R:R illusoire.
+    max_spread_of_tp = (MAX_SPREAD_PCT_OF_TP_INTRADAY
+                        if timeframe in _INTRADAY_TFS else MAX_SPREAD_PCT_OF_TP)
+    if spread_of_tp > max_spread_of_tp:
         return {
             "passed": False,
             "reason": f"Spread {spread_pct:.2f}% = {spread_of_tp:.1f}% of TP distance — slippage risk",
@@ -809,6 +826,7 @@ def apply_quality_gate(
     onchain_context: Optional[dict] = None,
     dxy_data: Optional[dict] = None,
     shock: Optional[dict] = None,
+    timeframe: Optional[str] = None,
 ) -> dict:
     """
     Apply the multi-layer quality gate to a signal.
@@ -838,7 +856,7 @@ def apply_quality_gate(
     layer_scores = {}
 
     # Layer 2 — Session/timing
-    session_result = _check_session(asset_type, session_info)
+    session_result = _check_session(asset_type, session_info, timeframe)
     if not session_result["passed"]:
         rejected.append(session_result)
     else:
@@ -901,7 +919,7 @@ def apply_quality_gate(
         layer_scores["volume"] = min(100, int(vol_ratio / MIN_VOLUME_RATIO * 70))
 
     # Layer 6 — Spread vs TP
-    spread_result = _check_spread_vs_tp(asset_type, liquidity_data, entry, tp1)
+    spread_result = _check_spread_vs_tp(asset_type, liquidity_data, entry, tp1, timeframe)
     if not spread_result["passed"]:
         rejected.append(spread_result)
     else:

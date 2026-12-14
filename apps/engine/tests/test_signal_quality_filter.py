@@ -698,3 +698,27 @@ class TestQualitySizeMultiplier:
 
     def test_zero(self):
         assert get_quality_size_multiplier(0) == 0.25
+
+
+# ── Intraday (<1h) : spread et session renforcés ─────────────────────
+class TestIntradayTightening:
+    def test_spread_12pct_tp_rejected_on_15m(self):
+        # spread 12% du TP : passe à 4h (seuil 15%), rejeté à 15m (seuil 10%)
+        r = _check_spread_vs_tp("FOREX", {"spread_pct": 0.12}, 100, 101, timeframe="15m")
+        assert r["passed"] is False
+        r_swing = _check_spread_vs_tp("FOREX", {"spread_pct": 0.12}, 100, 101, timeframe="4h")
+        assert r_swing["passed"] is True
+
+    def test_off_session_hard_veto_on_15m_gold(self):
+        # GOLD 22h : hors optimal mais pas "avoid" → swing = pénalité
+        # douce, scalp = rejet dur (spreads Asie piègent les petits TP).
+        info = {"hour": 23, "is_weekend": False}
+        r_15m = _check_session("GOLD", info, timeframe="15m")
+        assert r_15m["passed"] is False
+        r_4h = _check_session("GOLD", info, timeframe="4h")
+        assert r_4h["passed"] is True
+        assert r_4h.get("session_penalty", 0) > 0
+
+    def test_optimal_session_passes_on_15m(self):
+        r = _check_session("GOLD", {"hour": 14, "is_weekend": False}, timeframe="15m")
+        assert r["passed"] is True
