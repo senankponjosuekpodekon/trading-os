@@ -169,11 +169,29 @@ export class SystemHealthService {
       });
 
       if (recentCount === 0) {
+        // Escalade : un silence >24h n'est pas une "absence de signaux",
+        // c'est un pipeline probablement mort (cf. fuite de pools déc. —
+        // 11 jours de silence alors que le warning 6h se perdait dans le bruit).
+        const last = await this.prismaSystem.signal.findFirst({
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        });
+        const silenceH = last
+          ? (Date.now() - last.createdAt.getTime()) / 3600000
+          : null;
+        if (silenceH === null || silenceH > 24) {
+          return {
+            name: 'signals',
+            status: 'critical',
+            message: `No signals for ${silenceH === null ? 'unknown' : Math.round(silenceH)}h — pipeline down, investigate providers/crons`,
+            details: { since: sixHoursAgo.toISOString(), lastSignalAt: last?.createdAt },
+          };
+        }
         return {
           name: 'signals',
           status: 'warning',
           message: 'No signals generated in the last 6 hours — check crons and engine',
-          details: { since: sixHoursAgo.toISOString() },
+          details: { since: sixHoursAgo.toISOString(), lastSignalAt: last?.createdAt ?? null },
         };
       }
       return {

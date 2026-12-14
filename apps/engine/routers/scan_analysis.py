@@ -1686,7 +1686,14 @@ def analyze_candles(
         "correlation_id": corr_id,
     }
 
-    logger.info("analyze_candles.end", correlation_id=corr_id, symbol=symbol, signal=signal, confidence=confidence)
+    # score brut + top raisons dans le log — la panne de décembre était
+    # invisible parce qu'on ne voyait que "NEUTRAL conf 0" sans le pourquoi.
+    logger.info(
+        "analyze_candles.end",
+        correlation_id=corr_id, symbol=symbol, signal=signal,
+        confidence=confidence, score=score,
+        top_reasons=reasons[-3:] if reasons else [],
+    )
     clear_correlation_id()
     return result
 

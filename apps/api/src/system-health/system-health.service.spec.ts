@@ -19,7 +19,10 @@ describe('SystemHealthService', () => {
       $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
       asset: { count: jest.fn().mockResolvedValue(28) },
       strategy: { count: jest.fn().mockResolvedValue(1) },
-      signal: { count: jest.fn().mockResolvedValue(5) },
+      signal: {
+        count: jest.fn().mockResolvedValue(5),
+        findFirst: jest.fn().mockResolvedValue({ createdAt: new Date(Date.now() - 8 * 3600000) }),
+      },
       user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin1', email: 'admin@example.com', name: 'Super Admin' }]) },
     };
 
@@ -107,6 +110,22 @@ describe('SystemHealthService', () => {
 
       const signalCheck = result.checks.find((c) => c.name === 'signals');
       expect(signalCheck?.status).toBe('warning');
+    });
+
+    it('returns critical after >24h of signal silence', async () => {
+      jest.spyOn(httpService, 'get').mockReturnValue(
+        of({ data: { status: 'ok' } } as any),
+      );
+      prismaSystem.signal.count.mockResolvedValue(0);
+      prismaSystem.signal.findFirst.mockResolvedValue({
+        createdAt: new Date(Date.now() - 260 * 3600000),
+      });
+
+      const result = await service.getHealthSummary();
+
+      const signalCheck = result.checks.find((c) => c.name === 'signals');
+      expect(signalCheck?.status).toBe('critical');
+      expect(signalCheck?.message).toMatch(/pipeline down/);
     });
   });
 
