@@ -362,6 +362,18 @@ def evaluate_strategy(
             score += b
             reasons += r
 
+    # ── Choc de volatilité transversal (pump/dump detector) ──
+    # Détecté dans analyze_candles sur la bougie clôturée : range >>
+    # k×ATR + corps dominant. Le score est forcé dans la direction du
+    # choc — un dump ne doit pas attendre l'accord d'une stratégie
+    # trend-following construite pour la tendance établie.
+    shock = (indicators or {}).get("shock") or {}
+    if shock.get("dir") in ("BUY", "SELL") and shock.get("score"):
+        score = abs(shock["score"]) if shock["dir"] == "BUY" else -abs(shock["score"])
+        reasons.append(
+            f"Choc volatilité {shock['dir']}: range {shock.get('range_atr')}xATR"
+            + (f", vol x{shock['vol_r']}" if shock.get("vol_r") else ", vol n/d"))
+
     # ── Signal final ───────────────────────────────────────────
     _strat = getattr(rules, "_name", None) or "unknown"
     confidence = min(abs(score), 95)

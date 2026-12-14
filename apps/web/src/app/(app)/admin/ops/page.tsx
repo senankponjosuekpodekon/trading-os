@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { Settings, Cpu } from 'lucide-react';
 import { Mt5ReadStatus } from '@/components/Mt5ReadStatus';
 import { GateRejections } from '@/components/GateRejections';
+import { PipelineHealth } from '@/components/PipelineHealth';
 
 interface CronConfig {
   name: string;
@@ -109,7 +110,8 @@ export default function AdminOpsPage() {
 
       <Mt5ReadStatus />
 
-      <div className="mt-6">
+      <div className="mt-6 space-y-6">
+        <PipelineHealth />
         <GateRejections />
       </div>
 

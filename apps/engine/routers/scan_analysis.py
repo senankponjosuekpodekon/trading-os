@@ -665,10 +665,53 @@ def analyze_candles(
             score += dxy_adj
             reasons.extend(forex_context.get("reasons", []))
 
+    # ── Choc de volatilité transversal (pump/dump detector) ──
+    # Une bougie clôturée dont le range dépasse SHOCK_RANGE_MULT×ATR avec
+    # un corps dominant dans un sens = cassure de marché. Le score est
+    # forcé dans la direction du choc même quand la stratégie trend-
+    # following reste NEUTRAL — un dump type 3 déc ne passe plus inaperçu.
+    # Le volume, quand la source en publie un, ne doit pas être mort.
+    _shock_range_mult = float(os.getenv("SHOCK_RANGE_MULT", "2.5"))
+    _shock_body_frac  = float(os.getenv("SHOCK_BODY_FRAC", "0.6"))
+    _shock_vol_min    = float(os.getenv("SHOCK_VOL_MIN", "1.0"))
+    if atr_v and atr_v > 0:
+        _range = float(high.iloc[last]) - float(low.iloc[last])
+        _body  = c_val - float(df["open"].iloc[last])
+        _shock_dir = None
+        if _range >= _shock_range_mult * atr_v:
+            if _body >= _range * _shock_body_frac:
+                _shock_dir = "BUY"
+            elif _body <= -_range * _shock_body_frac:
+                _shock_dir = "SELL"
+        if _shock_dir and (vol_r is None or vol_r >= _shock_vol_min):
+            _shock_score = min(70, 45 + int((_range / atr_v - _shock_range_mult) * 10))
+            _shock_info = {
+                "dir": _shock_dir, "score": _shock_score,
+                "range_atr": round(_range / atr_v, 1),
+                "vol_r": vol_r,
+            }
+            score = _shock_score if _shock_dir == "BUY" else -_shock_score
+            _shock_fired = True
+            reasons.append(
+                f"Choc volatilité {_shock_dir}: range {_range / atr_v:.1f}xATR"
+                + (f", vol x{vol_r}" if vol_r else ", vol n/d"))
+        else:
+            _shock_fired = False
+            _shock_info = None
+    else:
+        _shock_fired = False
+        _shock_info = None
+
     provisional_signal = "BUY" if score >= 40 else ("SELL" if score <= -40 else "NEUTRAL")
 
     # Appliquer le filtre de régime (hard block) — bloque VOLATILE et contre-tendance confirmée
     allowed, filter_reason = regime_filter(regime, provisional_signal)
+    if _shock_fired and not allowed:
+        # Le choc EST le régime changeant — un dump dans TRENDING_BULL ou
+        # une bougie qui fait basculer en VOLATILE ne doit pas être veto :
+        # c'est précisément l'événement que ce détecteur existe pour capter.
+        allowed = True
+        reasons.append(f"[SHOCK-OVERRIDE] veto régime ignoré: {filter_reason}")
     if not allowed and provisional_signal != "NEUTRAL":
         signal = "NEUTRAL"
         confidence = 0
@@ -814,6 +857,7 @@ def analyze_candles(
                 "rsi": rsi_v, "atr": atr_v, "volume_ratio": vol_r,
                 "macd": macd_v, "macd_signal": macd_sig_v, "macd_hist": macd_hist_v,
                 "bb_upper": bb_upper_v, "bb_mid": bb_mid_v, "bb_lower": bb_lower_v, "bb_bw": bb_bw_v,
+                "shock": _shock_info,
             },
             pa=pa,
             sr=sr,
@@ -852,6 +896,10 @@ def analyze_candles(
                 pass  # strategy explicitly allows VOLATILE — skip only that rule
             else:
                 allowed, filter_reason = regime_filter(regime, signal)
+                if _shock_fired and not allowed:
+                    # Le choc EST le changement de régime — veto ignoré.
+                    allowed = True
+                    reasons.append(f"[SHOCK-OVERRIDE] veto régime ignoré: {filter_reason}")
                 if not allowed:
                     signal = "NEUTRAL"
                     confidence = 0
@@ -1425,6 +1473,7 @@ def analyze_candles(
         atr_value=atr_v,
         onchain_context=onchain.get("context") if onchain else None,
         dxy_data=gold_dxy,
+        shock=_shock_info,
     )
     if not _quality_gate["passed"]:
         _reject_reasons = [r["reason"] for r in _quality_gate["rejected_layers"]]

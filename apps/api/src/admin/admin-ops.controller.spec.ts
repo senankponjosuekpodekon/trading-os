@@ -28,11 +28,21 @@ describe('AdminOpsController', () => {
       signal: {
         count: jest.fn().mockResolvedValue(100),
         groupBy: jest.fn().mockResolvedValue([{ signal: 'BUY', _count: 60 }]),
+        findFirst: jest.fn().mockResolvedValue({
+          createdAt: new Date(Date.now() - 2 * 3600000),
+          signal: 'BUY', confidence: 82,
+        }),
       },
       position: { count: jest.fn().mockResolvedValue(15) },
       signalLog: { count: jest.fn().mockResolvedValue(500) },
       signalFeature: { count: jest.fn().mockResolvedValue(200) },
       portfolio: { count: jest.fn().mockResolvedValue(8) },
+      $queryRawUnsafe: jest.fn().mockImplementation((sql: string) => {
+        if (sql.includes('FROM signals')) {
+          return Promise.resolve([{ day: new Date(), signals: 4, actionable: 3, max_confidence: 85 }]);
+        }
+        return Promise.resolve([{ day: new Date(), n: 12 }]);
+      }),
     };
 
     healthService = {
@@ -115,6 +125,25 @@ describe('AdminOpsController', () => {
     const result = await controller.signals24h();
     expect(result.total).toBe(100);
     expect(result.byDirection.BUY).toBe(60);
+  });
+
+  it('should return pipeline health', async () => {
+    const result = await controller.pipeline();
+    expect(result.windowDays).toBe(14);
+    expect(result.healthy).toBe(true);          // dernier signal < 24h
+    expect(result.silenceHours).toBeCloseTo(2, 0);
+    expect(result.daily[0].actionable).toBe(3);
+    expect(result.rejectionsDaily[0].n).toBe(12);
+  });
+
+  it('flags pipeline as unhealthy after 24h of silence', async () => {
+    prisma.signal.findFirst.mockResolvedValueOnce({
+      createdAt: new Date(Date.now() - 72 * 3600000),
+      signal: 'SELL', confidence: 55,
+    });
+    const result = await controller.pipeline();
+    expect(result.healthy).toBe(false);
+    expect(result.silenceHours).toBeCloseTo(72, 0);
   });
 
   it('should return cron health', async () => {

@@ -522,6 +522,24 @@ export function SignalCard({ signal, prices, aiExplain, loadingAi, onExplain }: 
         {regime.adx !== undefined && (
           <span className="text-xs text-gray-500">ADX {regime.adx}</span>
         )}
+        {(signal.metadata as any)?.expire_reason && (
+          <span
+            className="text-xs px-2 py-0.5 rounded border border-orange-400/30 bg-orange-500/10 text-orange-200"
+            title="Pourquoi le signal a expiré (validité structurelle)"
+          >
+            {(signal.metadata as any).expire_reason === 'invalidated_by_stop' && '✕ Invalidé par SL'}
+            {(signal.metadata as any).expire_reason === 'missed_move' && '⤳ Move raté'}
+            {(signal.metadata as any).expire_reason === 'stale_cap' && '⏱ Cap atteint'}
+          </span>
+        )}
+        {(signal.metadata as any)?.autoexec?.planned_reentry && (
+          <span
+            className="text-xs px-2 py-0.5 rounded border border-cyan-400/30 bg-cyan-500/10 text-cyan-200"
+            title={`Re-entry T2 (shadow, pas d'ordre broker): ${(signal.metadata as any).autoexec.planned_reentry.direction} @ ${(signal.metadata as any).autoexec.planned_reentry.price} · qty ${(signal.metadata as any).autoexec.planned_reentry.qty} · annulé si ${((signal.metadata as any).autoexec.planned_reentry.cancel_if || []).join(', ')}`}
+          >
+            ◈ T2 shadow
+          </span>
+        )}
         <RRRatioBadge riskReward={signal.riskReward ? parseFloat(String(signal.riskReward)) : undefined} />
         {!isBeginner && <OpportunityScore score={opportunityScore} />}
       </div>

@@ -122,3 +122,57 @@ class TestSyntheticAssets:
         result = analyze_candles("BOOM1000/USD", "1h", df)
         assert result["asset_type"] == "SYNTHETIC"
         assert result["explanation"].startswith("Synthetic")
+
+
+def _make_dump_df(n: int = 250, start: float = 100.0) -> pd.DataFrame:
+    """Série calme en range, puis une bougie de dump : range >> ATR, corps baissier."""
+    df = _make_bullish_df(n=n, start=start)
+    # La couche wick_body inspecte la dernière bougie clôturée (iloc[-2]) ;
+    # corps nul → abstention, on ne teste que le détecteur de choc.
+    df.loc[df.index[-2], "open"] = df["close"].iloc[-2]
+    last_close = float(df["close"].iloc[-1])
+    atr_ref = float((df["high"] - df["low"]).tail(14).mean())
+    # Bougie de cassure : range ~12×ATR, corps baissier ≈100% du range
+    shock_open = last_close
+    shock_close = shock_open - 12.0 * atr_ref
+    shock = pd.DataFrame({
+        "open": [shock_open],
+        "high": [shock_open],
+        "low": [shock_close],
+        "close": [shock_close],
+        "volume": [float(df["volume"].mean()) * 3],
+    })
+    return pd.concat([df.iloc[:-1], shock], ignore_index=True)
+
+
+class TestShockDetector:
+    def test_dump_candle_forces_sell_score_even_in_uptrend(self):
+        # Le détecteur force le score dans le sens du choc et bypass le
+        # veto régime VOLATILE ; les pénalités qualité (volume, divergence)
+        # restent souveraines — ici data synthétique → elles peuvent veto.
+        result = analyze_candles("BTC/USDT", "1h", _make_dump_df(),
+                                 liquidity_data={"spread_pct": 0.05})
+        expl = result.get("explanation", "")
+        assert "Choc volatilité SELL" in expl
+        assert "[SHOCK-OVERRIDE]" in expl
+        assert result["score"] <= -40
+        assert "veto régime ignoré: Régime VOLATILE" in expl
+
+    def test_pump_candle_forces_buy_score(self):
+        df = _make_dump_df()
+        # Miroir : dernier candle devient un pump
+        last_close = float(df["close"].iloc[-2])
+        atr_ref = float((df["high"] - df["low"]).tail(14).mean())
+        shock_close = last_close + 12.0 * atr_ref
+        df.loc[df.index[-1], "open"] = last_close
+        df.loc[df.index[-1], "high"] = shock_close
+        df.loc[df.index[-1], "low"] = last_close
+        df.loc[df.index[-1], "close"] = shock_close
+        result = analyze_candles("BTC/USDT", "1h", df,
+                                 liquidity_data={"spread_pct": 0.05})
+        assert "Choc volatilité BUY" in result.get("explanation", "")
+        assert result["score"] >= 40
+
+    def test_normal_candle_no_shock(self):
+        result = analyze_candles("BTC/USDT", "1h", _make_bullish_df(n=250))
+        assert "Choc volatilité" not in result.get("explanation", "")

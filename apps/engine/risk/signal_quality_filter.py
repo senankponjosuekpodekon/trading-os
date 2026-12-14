@@ -808,6 +808,7 @@ def apply_quality_gate(
     atr_value: Optional[float] = None,
     onchain_context: Optional[dict] = None,
     dxy_data: Optional[dict] = None,
+    shock: Optional[dict] = None,
 ) -> dict:
     """
     Apply the multi-layer quality gate to a signal.
@@ -920,7 +921,14 @@ def apply_quality_gate(
 
     # Layer 8 — Extreme regime
     extreme_result = _check_extreme_regime(df, atr_value, regime, asset_type)
-    if not extreme_result["passed"]:
+    if shock and shock.get("dir") and not extreme_result["passed"]:
+        # Le stand-aside "volatilité extrême" existe pour éviter de trader
+        # DANS le chaos — mais un signal de choc existe justement PARCE
+        # QU'il y a eu cassure. On garde les autres couches (wick, spread,
+        # volume) qui vérifient la qualité de la cassure elle-même.
+        flags.append(f"Choc {shock['dir']} — stand-aside extreme_regime ignoré")
+        layer_scores["extreme_regime"] = 60
+    elif not extreme_result["passed"]:
         rejected.append(extreme_result)
     else:
         if extreme_result.get("extreme_penalty", 0) > 0:

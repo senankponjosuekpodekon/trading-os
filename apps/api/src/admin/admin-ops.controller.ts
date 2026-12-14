@@ -289,6 +289,46 @@ export class AdminOpsController {
     }));
   }
 
+  @Get('pipeline')
+  async pipeline() {
+    // Vue "pipeline de signaux" — la panne de décembre (0 signal pendant
+    // 11 jours, pools HTTP fuités) était invisible faute d'une lecture
+    // agrégée : production quotidienne + dernier signal + rejets par jour.
+    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const [daily, lastSignal, rejectionsDaily] = await Promise.all([
+      this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT date_trunc('day', "createdAt") AS day,
+               COUNT(*)::int AS signals,
+               COUNT(*) FILTER (WHERE signal <> 'NEUTRAL')::int AS actionable,
+               MAX(confidence)::int AS max_confidence
+        FROM signals WHERE "createdAt" > $1
+        GROUP BY 1 ORDER BY 1 DESC
+      `, since),
+      this.prisma.signal.findFirst({
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true, signal: true, confidence: true },
+      }),
+      this.prisma.$queryRawUnsafe<any[]>(`
+        SELECT date_trunc('day', rejected_at) AS day, COUNT(*)::int AS n
+        FROM gate_rejections WHERE rejected_at > $1
+        GROUP BY 1 ORDER BY 1 DESC
+      `, since),
+    ]);
+    const silenceHours = lastSignal
+      ? Math.round((Date.now() - lastSignal.createdAt.getTime()) / 360000) / 10
+      : null;
+    return {
+      windowDays: 14,
+      lastSignal,
+      silenceHours,
+      daily,
+      rejectionsDaily,
+      // règle d'alerte front : production nulle sur 24h+ alors que le
+      // pipeline scanne = anomalie à traiter, pas "marché calme".
+      healthy: silenceHours !== null && silenceHours < 24,
+    };
+  }
+
   @Get('gate-rejections')
   async gateRejections() {
     // Visibilité du quality gate : les signaux neutralisés deviennent
