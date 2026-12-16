@@ -135,14 +135,18 @@ class BinanceAdapter(VenueAdapter):
         try:
             await self._post("/fapi/v1/marginType",
                              {"symbol": sym, "marginType": self._margin_type})
-        except Exception:
-            pass  # -4059 "no need to change" ou position ouverte → ignorer
+        except Exception as e:
+            # -4059 "no need to change" ou position ouverte → non bloquant
+            logger.info("binance_margin_type_unchanged", symbol=sym, error=str(e))
 
     async def place_order(self, symbol: str, direction: str,
                           qty: float, price: float | None,
                           stop_loss: float | None = None,
                           take_profit: float | None = None) -> dict:
         sym = symbol.replace("/", "")
+        if not stop_loss:
+            # Un ordre live sans stop broker-side est interdit.
+            raise ValueError(f"stop_loss obligatoire pour un ordre live {sym}")
         f = (await self._filters()).get(sym, {})
 
         # Respect des filtres exchange : qty arrondie au step, prix au tick
@@ -167,7 +171,12 @@ class BinanceAdapter(VenueAdapter):
             "price": self._fmt(price_r or 0, f.get("tick_size") or 1e-8),
         }
         res = await self._post("/fapi/v1/order", params)
-        fill_price = float(res.get("avgPrice") or price or 0)
+        raw_status = res.get("status")
+        executed = float(res.get("executedQty") or 0)
+        # Prix de fill réel uniquement ; un LIMIT non rempli n'a pas de fill.
+        fill_price = float(res.get("avgPrice") or 0) or None
+        if raw_status == "FILLED" and not fill_price:
+            fill_price = price or None
 
         # Protection côté broker : SL/TP natifs Binance — survivent à un
         # crash de notre système (closePosition, trigger sur mark price).
@@ -175,17 +184,27 @@ class BinanceAdapter(VenueAdapter):
         # POST /fapi/v1/algoOrder (algoType=CONDITIONAL, triggerPrice) ;
         # /fapi/v1/order renvoie -4120 pour ces types.
         close_side = "SELL" if direction == "BUY" else "BUY"
-        if stop_loss:
+        try:
+            await self._post("/fapi/v1/algoOrder", {
+                "algoType": "CONDITIONAL",
+                "symbol": sym, "side": close_side,
+                "type": "STOP_MARKET", "closePosition": "true",
+                "triggerPrice": self._fmt(stop_loss, f.get("tick_size") or 1e-8),
+                "workingType": "MARK_PRICE",
+            })
+        except Exception as e:
+            logger.error("binance_stop_failed", symbol=sym, error=str(e))
+            # Pas de position sans stop : annuler l'entrée si elle est encore
+            # ouverte, sinon la clôturer reduceOnly, puis échouer.
             try:
-                await self._post("/fapi/v1/algoOrder", {
-                    "algoType": "CONDITIONAL",
-                    "symbol": sym, "side": close_side,
-                    "type": "STOP_MARKET", "closePosition": "true",
-                    "triggerPrice": self._fmt(stop_loss, f.get("tick_size") or 1e-8),
-                    "workingType": "MARK_PRICE",
-                })
-            except Exception as e:
-                logger.error("binance_stop_failed", symbol=sym, error=str(e))
+                if executed > 0:
+                    await self.close_position(symbol)
+                if raw_status != "FILLED":
+                    await self._delete("/fapi/v1/order",
+                                       {"symbol": sym, "orderId": res.get("orderId")})
+            except Exception as e2:
+                logger.error("binance_stop_rollback_failed", symbol=sym, error=str(e2))
+            raise RuntimeError(f"stop-loss placement failed, entry rolled back: {e}") from e
         if take_profit:
             try:
                 await self._post("/fapi/v1/algoOrder", {
@@ -198,8 +217,18 @@ class BinanceAdapter(VenueAdapter):
             except Exception as e:
                 logger.error("binance_tp_failed", symbol=sym, error=str(e))
 
-        return {"price": fill_price,
-                "order_id": res.get("orderId"), "raw_status": res.get("status")}
+        return {"price": fill_price, "executed_qty": executed,
+                "order_id": res.get("orderId"), "raw_status": raw_status}
+
+    async def _delete(self, path: str, params: dict) -> dict:
+        params = {**params, "timestamp": int(time.time() * 1000),
+                  "recvWindow": 5000}
+        params["signature"] = self._sign(params)
+        async with httpx.AsyncClient(base_url=self._base, timeout=10) as c:
+            r = await c.delete(path, params=params,
+                               headers={"X-MBX-APIKEY": self._key})
+            r.raise_for_status()
+            return r.json()
 
     async def _get(self, path: str, params: dict) -> dict | list:
         params = {**params, "timestamp": int(time.time() * 1000),

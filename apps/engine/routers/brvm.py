@@ -130,6 +130,7 @@ def _analyze_brvm_signal(
 
         results.append({
             **q,
+            "is_mock":    bool(q.get("is_mock")),
             "signal":     signal,
             "score":      score,
             "confidence": confidence_normalized,
@@ -144,8 +145,12 @@ async def analyze_brvm_symbols(symbols: Optional[List[str]] = None) -> List[dict
     from routers.strategy_eval import parse_rules, evaluate_strategy
 
     quotes = await fetch_brvm_quotes()
+    is_mock = False
     if not quotes:
         quotes = _mock_brvm_quotes()
+        is_mock = True
+    # Marqueur de provenance propagé jusqu'au warmup (aucun signal sur données fabriquées).
+    quotes = [{**q, "is_mock": is_mock} for q in quotes]
 
     if symbols:
         quotes = [q for q in quotes if q["symbol"] in symbols]
@@ -320,6 +325,7 @@ async def analyze_brvm_symbols(symbols: Optional[List[str]] = None) -> List[dict
 
         results.append({
             "symbol":        q["symbol"],
+            "is_mock":       bool(q.get("is_mock")),
             "timeframe":     "1d",
             "signal":        signal,
             "confidence":    confidence,

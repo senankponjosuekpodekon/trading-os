@@ -141,11 +141,20 @@ async def execute_signal(portfolio_id: str, signal_id: str | None,
         fill = await adapter.place_order(symbol, direction, qty, entry,  # type: ignore
                                          stop_loss=stop_loss,
                                          take_profit=None)
+        # Statut réel : un ordre non (entièrement) exécuté n'est pas FILLED.
+        raw = fill.get("raw_status")
+        status = "FILLED" if raw in (None, "FILLED") else "PENDING_FILL"
         await _insert_order(portfolio_id, signal_id, symbol, direction,
-                            qty, entry, fill.get("price"), "FILLED", "live",
+                            qty, entry, fill.get("price"), status, "live",
                             decision)
-        return {"status": "FILLED", "qty": qty, "fill": fill}
+        return {"status": status, "qty": qty, "fill": fill}
     except Exception as e:
+        if hasattr(e, "signature"):
+            # Tx envoyée, statut inconnu : jamais FAILED (évite un double achat).
+            await _insert_order(portfolio_id, signal_id, symbol, direction,
+                                qty, entry, None, "UNKNOWN", "live", decision)
+            return {"status": "UNKNOWN", "reason": str(e),
+                    "signature": e.signature}
         await _insert_order(portfolio_id, signal_id, symbol, direction,
                             qty, entry, None, "FAILED", "live", decision)
         return {"status": "FAILED", "reason": str(e)}

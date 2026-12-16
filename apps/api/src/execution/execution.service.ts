@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, ServiceUnavailableException, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ServiceUnavailableException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExchangeConnectionsService } from '../exchange-connections/exchange-connections.service';
 import { BinanceConnector } from './binance.connector';
@@ -11,6 +11,16 @@ import { ExchangeName } from '../exchange-connections/dto/exchange-connection.dt
 import { ExecuteOrderDto } from './dto/execute-order.dto';
 import { ConfirmOrderDto } from './dto/confirm-order.dto';
 import { ExecutionGateService } from './execution-gate.service';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
+
+const PRIVILEGED_ROLES = new Set(['ADMIN', 'SUPER_ADMIN']);
+const MT5_MANUAL_MAX_DAILY = parseInt(process.env.AUTOEXEC_MAX_DAILY ?? '10', 10);
+
+export interface ExecutionContext {
+  /** Rôle de l'appelant (JWT). Absent = appel interne (auto-exec, déjà soumis à ses propres gardes). */
+  role?: string;
+  internal?: boolean;
+}
 
 @Injectable()
 export class ExecutionService {
@@ -25,6 +35,7 @@ export class ExecutionService {
     private brvm: BrvmConnector,
     private oanda: OandaConnector,
     private mt5: Mt5Connector,
+    private settings: SystemSettingsService,
   ) {
     ExchangeConnectorFactory.register(binance);
     ExchangeConnectorFactory.register(deriv);
@@ -33,7 +44,13 @@ export class ExecutionService {
     ExchangeConnectorFactory.register(mt5);
   }
 
-  async executeOrder(userId: string, dto: ExecuteOrderDto) {
+  async executeOrder(userId: string, dto: ExecuteOrderDto, ctx: ExecutionContext = {}) {
+    // Kill-switch persisté, fail-closed : couvre aussi le chemin manuel.
+    const ks = await this.settings.getKillSwitch();
+    if (ks.disabled) {
+      throw new ServiceUnavailableException(`Exécution désactivée (kill-switch): ${ks.reason ?? 'no reason'}`);
+    }
+
     const creds = await this.exchangeConnections.getDecryptedCredentials(userId, dto.connectionId);
 
     const connector = ExchangeConnectorFactory.get(creds.exchange as ExchangeName);
@@ -41,6 +58,25 @@ export class ExecutionService {
       throw new BadRequestException(
         `Exchange "${creds.exchange}" non supporté. Exchanges disponibles: ${ExchangeConnectorFactory.supported().join(', ')}`
       );
+    }
+
+    // MT5 : le compte du bridge est partagé → réservé aux admins (hors appel
+    // interne de l'auto-exec), avec SL obligatoire et plafond journalier.
+    if (creds.exchange === 'MT5' && !ctx.internal) {
+      if (!ctx.role || !PRIVILEGED_ROLES.has(ctx.role)) {
+        throw new ForbiddenException('Ordres MT5 réservés aux administrateurs');
+      }
+      if (!(dto.stopLoss ?? dto.stopPrice)) {
+        throw new BadRequestException('Stop-loss obligatoire pour un ordre MT5');
+      }
+      const dayStart = new Date();
+      dayStart.setUTCHours(0, 0, 0, 0);
+      const filled = await this.prisma.executionAttempt.count({
+        where: { connectionId: dto.connectionId, status: 'FILLED', createdAt: { gte: dayStart } },
+      });
+      if (filled >= MT5_MANUAL_MAX_DAILY) {
+        throw new BadRequestException(`Plafond journalier MT5 atteint (${MT5_MANUAL_MAX_DAILY})`);
+      }
     }
 
     // ── Pre-execution validation ──────────────────────────────────────
@@ -64,7 +100,8 @@ export class ExecutionService {
 
       // Execution gate: only for signal-based orders (needs signal SL/TP/zone)
       if (dto.signalId) {
-        const fillPrice = dto.price ?? (await this._estimateFillPrice(dto.symbol, connector, creds));
+        // Prix serveur uniquement : le prix fourni par le client ne sert jamais au gate.
+        const fillPrice = await this._estimateFillPrice(dto.symbol, connector, creds);
         if (!fillPrice) {
           throw new BadRequestException('Cannot estimate fill price for gate validation');
         }
@@ -319,14 +356,18 @@ export class ExecutionService {
     const trailingStop = stopLoss; // initialize trailing stop at SL
 
     const entryPrice = parseFloat(result.avgPrice) || dto.price || 0;
-    const quantity = parseFloat(result.executedQty) || dto.quantity;
+    const executedQty = parseFloat(result.executedQty) || 0;
+    const quantity = executedQty || dto.quantity;
+    // Sans fill prouvé (quantité exécutée nulle ou prix d'entrée inconnu) la
+    // position reste PENDING : jamais OPEN sur la foi de la quantité demandée.
+    const unconfirmed = executedQty <= 0 || entryPrice <= 0;
 
     const position = await this.prisma.position.create({
       data: {
         portfolioId: dto.portfolioId,
         assetId: asset.id,
         direction: dto.side as any,
-        status: result.status === 'MANUAL' ? 'PENDING' : 'OPEN',
+        status: result.status === 'MANUAL' || unconfirmed ? 'PENDING' : 'OPEN',
         entryPrice,
         quantity,
         originalQuantity: quantity,

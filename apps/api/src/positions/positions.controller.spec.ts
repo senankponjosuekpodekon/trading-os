@@ -110,7 +110,7 @@ describe('PositionsController', () => {
 
   it('close', async () => {
     mockPositionsService.close.mockResolvedValue({ id: 'p1' });
-    const result = await controller.close({ user: { id: 'u1' } }, 'p1', 100);
+    const result = await controller.close({ user: { id: 'u1' } }, 'p1', { exitPrice: 100 });
     expect(mockPositionsService.close).toHaveBeenCalledWith('u1', 'p1', 100);
     expect(result).toEqual({ id: 'p1' });
   });

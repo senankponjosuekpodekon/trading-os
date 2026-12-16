@@ -328,6 +328,13 @@ async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Opti
             }
             for c in candles_raw[-limit:]
         ])
+        # Écarter la bougie en formation (comme le chemin Binance) : les
+        # indicateurs et le détecteur de choc exigent des bougies clôturées.
+        # Horodatage MT5 en secondes ; MT5_SERVER_UTC_OFFSET_S corrige un
+        # serveur dont l'heure n'est pas UTC.
+        offset_s = int(os.getenv("MT5_SERVER_UTC_OFFSET_S", "0"))
+        if len(df) > 1 and int(df["time"].iloc[-1]) + tf_seconds > int(time.time()) + offset_s:
+            df = df.iloc[:-1].reset_index(drop=True)
         _klines_cache[cache_key] = (time.monotonic(), df)
         df.attrs["provider"] = "mt5"
         logger.info("mt5_klines", symbol=deriv_sym, interval=interval, rows=len(df))

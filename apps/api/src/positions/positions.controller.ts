@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PositionsService } from './positions.service';
 import { CrossPositionRiskService } from './cross-position-risk.service';
 import { CreatePositionDto } from './dto/create-position.dto';
+import { ClosePositionDto } from './dto/close-position.dto';
 import { UpdateTrailingStopDto } from './dto/update-trailing-stop.dto';
 
 @Controller('positions')
@@ -74,9 +75,9 @@ export class PositionsController {
   close(
     @Request() req: any,
     @Param('id') id: string,
-    @Body('exitPrice') exitPrice: number,
+    @Body() dto: ClosePositionDto,
   ) {
-    return this.positionsService.close(req.user.id, id, exitPrice);
+    return this.positionsService.close(req.user.id, id, dto.exitPrice);
   }
 
   @Post(':id/trailing-stop')

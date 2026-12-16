@@ -305,7 +305,10 @@ def evaluate_strategy(
 
     # ── Volume ─────────────────────────────────────────────────
     if vol_r and vol_r >= rules.volume_spike_min:
-        score += 10 if score > 0 else -10
+        if score > 0:
+            score += 10
+        elif score < 0:
+            score -= 10  # pas de biais directionnel quand le score est neutre
         reasons.append(f"Volume spike x{vol_r:.1f}")
 
     # ── ATR filter ─────────────────────────────────────────────
@@ -474,6 +477,11 @@ def evaluate_strategy(
             take_profit_2 = round(entry_price - atr_val * tp2_mult, 6)
         if stop_loss is not None and take_profit_1 is not None and abs(entry_price - stop_loss) > 0:
             risk_reward = compute_rr(entry_price, stop_loss, take_profit_1)
+
+    # Pas de stop calculable (ATR absent) → pas de signal directionnel.
+    if signal in ("BUY", "SELL") and stop_loss is None:
+        reasons.append("ATR indisponible — signal annulé (pas de stop-loss)")
+        signal = "NEUTRAL"
 
     # --- Profile suitability ---
     profile_suitability = derive_profile_suitability(

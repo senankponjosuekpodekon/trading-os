@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EncryptionService } from '../common/security/encryption.service';
 import { CreateExchangeConnectionDto, UpdateExchangeConnectionDto } from './dto/exchange-connection.dto';
@@ -33,7 +33,11 @@ export class ExchangeConnectionsService {
     }));
   }
 
-  async create(userId: string, dto: CreateExchangeConnectionDto) {
+  async create(userId: string, dto: CreateExchangeConnectionDto, role?: string) {
+    // Le compte MT5 du bridge est partagé : seuls les admins peuvent déclarer une connexion MT5.
+    if (dto.exchange === 'MT5' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Connexion MT5 réservée aux administrateurs');
+    }
     this.validatePermissions(dto.permissions ?? []);
 
     const existingCount = await this.prisma.exchangeConnection.count({

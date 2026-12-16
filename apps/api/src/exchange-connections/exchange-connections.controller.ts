@@ -15,7 +15,7 @@ export class ExchangeConnectionsController {
 
   @Post()
   create(@Request() req: any, @Body() dto: CreateExchangeConnectionDto) {
-    return this.service.create(req.user.id, dto);
+    return this.service.create(req.user.id, dto, req.user.role);
   }
 
   @Patch(':id')

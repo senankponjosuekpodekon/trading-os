@@ -308,6 +308,17 @@ export class PositionsService {
     });
     if (!position) throw new NotFoundException('Position not found or already closed');
 
+    // Le prix de sortie fourni par le client est borné au prix marché serveur.
+    // Sans prix marché : refusé pour un portefeuille LIVE (clôture non vérifiable).
+    const marketPrice = await this.fetchLivePrice(position.asset.symbol).catch(() => null);
+    if (marketPrice) {
+      if (Math.abs(exitPrice - marketPrice) / marketPrice > 0.02) {
+        throw new BadRequestException(`exitPrice ${exitPrice} s'écarte de plus de 2% du prix marché (${marketPrice})`);
+      }
+    } else if (position.portfolio.type === 'LIVE') {
+      throw new BadRequestException('Prix marché indisponible : clôture LIVE refusée');
+    }
+
     const entry  = parseFloat(position.entryPrice.toString());
     const qty    = parseFloat(position.quantity.toString());
     const originalQty = position.originalQuantity
@@ -324,7 +335,9 @@ export class PositionsService {
       : (entry - exitPrice) * qty;
     const pnl = realizedPartial + realizedSecondPartial + pnlOnRemaining;
     const pnlPct = originalQty > 0 ? ((pnl / (entry * originalQty)) * 100) : 0;
-    const proceeds = exitPrice * qty;
+    // Capital : l'ouverture débite entry×qty quel que soit le sens → on rend
+    // entry×qty + pnl (BUY: exit×qty ; SELL: entry×qty + (entry−exit)×qty).
+    const proceeds = entry * qty + pnlOnRemaining;
 
     await this.rlsTransaction(async (tx) => {
       // Garde atomique : un concurrent (watcher, trailing sync) peut avoir

@@ -1403,7 +1403,12 @@ def analyze_candles(
                 rr = None
                 reasons.append(f"[RISK BLOCKED] {'; '.join(risk_assessment.reasons)}")
         except Exception as _e:
+            # Fail-closed : sans évaluation du risque, aucun signal directionnel.
             logger.warning("risk_engine.evaluate failed", error=str(_e))
+            signal = "NEUTRAL"
+            confidence = 0
+            sl = tp1 = tp2 = rr = None
+            reasons.append("[RISK UNAVAILABLE] évaluation du risque en échec")
 
     # ── Phase 0++: Risk level computation ──
     _final_mcap_tier = market_cap_tier or get_market_cap_tier_sync(symbol, asset_type)
