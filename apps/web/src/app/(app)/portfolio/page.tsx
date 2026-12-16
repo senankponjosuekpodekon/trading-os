@@ -239,6 +239,8 @@ export default function PortfolioPage() {
   const totalPnl = summary?.totalPnl ?? 0;
   const pnlPct = initial > 0 ? ((totalPnl / initial) * 100).toFixed(2) : '0.00';
 
+  // Prix manquant ≠ 0 : si une position n'a pas de P&L latent, le total est indisponible.
+  const unrealizedUnavailable = livePositions?.some(p => p.unrealizedPnl == null) ?? false;
   const unrealizedTotal = livePositions?.reduce((s, p) => s + (p.unrealizedPnl ?? 0), 0) ?? 0;
 
   return (
@@ -261,7 +263,7 @@ export default function PortfolioPage() {
           {[
             { label: 'Capital disponible', value: `$${capital.toLocaleString('en-US', { minimumFractionDigits: 2 })}` },
             { label: 'P&L réalisé', value: <span><PnlBadge value={totalPnl} /> <span className="text-xs text-gray-500">({pnlPct}%)</span></span> },
-            { label: 'PnL non réalisé', value: <span className={`font-mono font-bold ${unrealizedTotal >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{unrealizedTotal >= 0 ? '+' : ''}${unrealizedTotal.toFixed(2)}</span> },
+            { label: 'PnL non réalisé', value: unrealizedUnavailable ? <span className="font-mono text-gray-500" title="Prix indisponible pour au moins une position">—</span> : <span className={`font-mono font-bold ${unrealizedTotal >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{unrealizedTotal >= 0 ? '+' : ''}${unrealizedTotal.toFixed(2)}</span> },
             { label: 'Win Rate', value: loadingSummary ? '…' : (summary?.winRate ? `${summary.winRate.toFixed(1)}%` : '—') },
           ].map(s => (
             <div key={s.label} className="bg-gray-900 border border-gray-800 rounded-xl p-4">

@@ -361,10 +361,11 @@ export class WatcherService {
       const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000); // 24h ago
 
       // Expire old PENDING positions (no fill confirmation within 24h)
-      const expired = await this.prisma.position.updateMany({
+      const expired = await this.systemPrisma.position.updateMany({
         where: {
           status: 'PENDING',
           openedAt: { lt: cutoff },
+          portfolio: { user: { email: { not: AUTOPILOT_EMAIL } } },
         },
         data: { status: 'CLOSED', closedAt: new Date() },
       });
@@ -373,9 +374,9 @@ export class WatcherService {
       }
 
       // Check remaining PENDING positions for potential auto-confirmation
-      const pending = await this.prisma.position.findMany({
-        where: { status: 'PENDING' },
-        include: { asset: { select: { symbol: true } }, portfolio: { select: { userId: true } } },
+      const pending = await this.systemPrisma.position.findMany({
+        where: { status: 'PENDING', portfolio: { user: { email: { not: AUTOPILOT_EMAIL } } } },
+        include: { asset: { select: { symbol: true } }, portfolio: { select: { userId: true, type: true } } },
       });
       if (pending.length === 0) {
         this.health.recordCronRun('watch-pending-positions', 'ok');
@@ -387,6 +388,9 @@ export class WatcherService {
 
       let confirmed = 0;
       for (const pos of pending) {
+        // Aucune preuve de fill sur un portefeuille LIVE : jamais d'auto-confirmation
+        // heuristique (confirmation via /execution/confirm ou réconciliation broker).
+        if (pos.portfolio.type !== 'PAPER') continue;
         const livePrice = prices[pos.asset.symbol];
         if (!livePrice || !pos.entryPrice) continue;
 
@@ -422,7 +426,7 @@ export class WatcherService {
               : livePrice + Math.abs(tsDist);
           }
 
-          await this.prisma.position.update({
+          await this.systemPrisma.position.update({
             where: { id: pos.id },
             data: updateData,
           });

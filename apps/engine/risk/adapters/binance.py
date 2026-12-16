@@ -159,6 +159,11 @@ class BinanceAdapter(VenueAdapter):
             raise ValueError(
                 f"notional {qty_r * ref_price:.2f} < minNotional "
                 f"{f['min_notional']} pour {sym}")
+        max_notional = float(os.getenv("BINANCE_MAX_NOTIONAL_USD", "500"))
+        if ref_price and qty_r * ref_price > max_notional:
+            raise ValueError(
+                f"notional {qty_r * ref_price:.2f} > BINANCE_MAX_NOTIONAL_USD "
+                f"{max_notional} pour {sym}")
         price_r = (self._round_step(ref_price, f["tick_size"])
                    if price and f.get("tick_size") else price)
 

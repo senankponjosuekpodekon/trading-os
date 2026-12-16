@@ -288,13 +288,15 @@ def _check_spread_vs_tp(asset_type: str, liquidity_data: Optional[dict],
         return {"passed": True, "reason": None, "layer": "spread"}
 
     # Spread explicite (ex: bridge MT5 symbol_info, % du prix) prioritaire.
-    # Sinon proxy par score — calibré Binance, appliqué aux autres marchés
-    # faute de mieux : l'approximation vaut mieux que l'angle mort.
+    # Sinon proxy par score, calibré Binance et donc réservé au CRYPTO.
+    # Hors crypto sans spread explicite : le filtre est INACTIF (laisse passer)
+    # et le signale par `spread_unknown` — pas de veto sur une donnée absente.
     explicit_spread = liquidity_data.get("spread_pct")
     if explicit_spread is not None:
         spread_pct = float(explicit_spread)
     elif asset_type != "CRYPTO":
-        return {"passed": True, "reason": None, "layer": "spread"}
+        return {"passed": True, "reason": None, "layer": "spread",
+                "spread_unknown": True}
     else:
         spread_score = liquidity_data.get("spread_score", 15.0)
         spread_pct_map = {30: 0.01, 25: 0.05, 20: 0.1, 10: 0.5, 5: 1.0, 0: 2.0}
