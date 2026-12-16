@@ -252,6 +252,10 @@ function ExecutionPanel() {
   const modeColors: Record<string, string> = { shadow: 'text-gray-400', paper: 'text-amber-400', live: 'text-red-400' };
 
   const save = async () => {
+    if (cur.mode === 'live' && typeof window !== 'undefined' &&
+        !window.confirm(`Passer l'exécution en mode LIVE ? Des ordres réels pourront être envoyés (venues : ${[...cur.venues].join(', ') || 'aucune'}).`)) {
+      return;
+    }
     setSaving(true); setErr('');
     try {
       await api.put('/portfolios/execution/config', {

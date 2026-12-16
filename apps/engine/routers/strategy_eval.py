@@ -180,6 +180,12 @@ def _apply_trigger(
         if level is None:
             return {**result, "signal": "NEUTRAL", "reason": f"OB/FVG level has no price for {trigger}"}
         proximity_pct = entry_rules.get("fvg_proximity_pct", 1.0)
+        # Un niveau du mauvais côté du prix (BUY au-dessus / SELL en dessous) est
+        # périmé : pas de retest/limit possible → pas de signal.
+        if close and ((signal == "BUY" and level > close) or (signal == "SELL" and level < close)):
+            return {**result, "signal": "NEUTRAL",
+                    "reason": f"{trigger} level {level} on the wrong side of price {close}"}
+
         distance = abs(close - level) / close * 100 if close else 0
         if trigger == "RETEST":
             pending = distance > proximity_pct

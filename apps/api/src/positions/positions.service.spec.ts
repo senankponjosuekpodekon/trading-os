@@ -18,7 +18,9 @@ describe('PositionsService', () => {
   const mockPrisma = {
     portfolio: {
       findFirst: jest.fn(),
+      findUnique: jest.fn().mockResolvedValue({ currentCapital: 9000 }),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     asset: {
       findUnique: jest.fn(),
@@ -122,7 +124,33 @@ describe('PositionsService', () => {
           }),
         }),
       );
-      expect(mockPrisma.portfolio.update).toHaveBeenCalled();
+      expect(mockPrisma.portfolio.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { currentCapital: { decrement: 1000 } } }),
+      );
+    });
+
+    it('refuses when the atomic capital debit fails (concurrent open)', async () => {
+      mockPrisma.portfolio.findFirst.mockResolvedValue({ id: 'p1', currentCapital: 10000 });
+      mockPrisma.asset.findUnique.mockResolvedValue({ id: 'a1' });
+      mockPrisma.portfolio.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        service.create('u1', {
+          portfolioId: 'p1', assetSymbol: 'BTC/USDT', direction: 'BUY', entryPrice: 100, quantity: 10,
+        } as any),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.position.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a stop-loss on the wrong side of the entry', async () => {
+      mockPrisma.portfolio.findFirst.mockResolvedValue({ id: 'p1', currentCapital: 10000 });
+      mockPrisma.asset.findUnique.mockResolvedValue({ id: 'a1' });
+
+      await expect(
+        service.create('u1', {
+          portfolioId: 'p1', assetSymbol: 'BTC/USDT', direction: 'BUY', entryPrice: 100, quantity: 10, stopLoss: 110,
+        } as any),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('should store custom trailing method', async () => {
@@ -204,6 +232,7 @@ describe('PositionsService', () => {
         quantity: 5,
         originalQuantity: 10,
         partialPnl: 50,
+        asset: { symbol: 'BTC/USDT' },
         portfolio: { id: 'p1', currentCapital: 10000 },
       });
       mockPrisma.position.update.mockResolvedValue({ id: 'pos1' });
@@ -214,6 +243,32 @@ describe('PositionsService', () => {
       // pnl total = partialPnl (50) + pnl restant (5 * 10 = 50) = 100
       expect(result.pnl).toBe('100.00');
       expect(result.pnlPercent).toBe('10.00');
+    });
+
+    it('close() refuses an exit price more than 2% away from the market price', async () => {
+      mockPrisma.position.findFirst.mockResolvedValue({
+        id: 'pos-px', portfolioId: 'p1', status: 'OPEN', direction: 'BUY',
+        entryPrice: 100, quantity: 10, asset: { symbol: 'BTC/USDT' },
+        portfolio: { id: 'p1', type: 'PAPER', currentCapital: 10000 },
+      });
+      jest.spyOn(service as any, 'fetchLivePrice').mockResolvedValueOnce(100);
+      await expect(service.close('u1', 'pos-px', 150)).rejects.toThrow(BadRequestException);
+    });
+
+    it('close() credits entry*qty + pnl for a SELL (capital accounting)', async () => {
+      mockPrisma.position.findFirst.mockResolvedValue({
+        id: 'pos-sell', portfolioId: 'p1', status: 'OPEN', direction: 'SELL',
+        entryPrice: 100, quantity: 10, asset: { symbol: 'BTC/USDT' },
+        portfolio: { id: 'p1', type: 'PAPER', currentCapital: 10000 },
+      });
+      jest.spyOn(service as any, 'fetchLivePrice').mockResolvedValueOnce(90);
+      mockPrisma.position.updateMany.mockResolvedValueOnce({ count: 1 });
+      mockPrisma.portfolio.update.mockResolvedValueOnce({ currentCapital: 11100 });
+      await service.close('u1', 'pos-sell', 90);
+      // SELL 10 @100 fermé à 90 : pnl +100 → rendu 1000 + 100 = 1100 (et non 900)
+      expect(mockPrisma.portfolio.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { currentCapital: { increment: 1100 } } }),
+      );
     });
 
     it('close() should throw ConflictException and not credit capital when position already closed concurrently', async () => {

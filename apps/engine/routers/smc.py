@@ -131,14 +131,20 @@ def detect_order_blocks(
         vol_ratio = float(vol.iloc[i]) / avg_volume if avg_volume else 1.0
 
         # Status : fresh = zone jamais testée, tested_once = prix dedans, mitigated = traversée
-        def _status(ob_type: str, l: float = l, h: float = h) -> str:
+        def _status(ob_type: str, l: float = l, h: float = h, idx: int = i) -> str:
+            # Mitigation sur TOUT l'historique postérieur à la bougie suivant l'OB,
+            # pas seulement la bougie courante (une zone traversée puis réintégrée
+            # n'est plus « fresh »).
+            _after = slice(idx + 2, n)
+            _min_low = float(low.iloc[_after].min()) if idx + 2 < n else current_low
+            _max_high = float(high.iloc[_after].max()) if idx + 2 < n else current_high
             if ob_type == "BULLISH":
-                if current_low < l:
+                if min(current_low, _min_low) < l:
                     return "mitigated"
                 if current_low >= l and current <= h:
                     return "tested_once"
                 return "fresh"
-            if current_high > h:
+            if max(current_high, _max_high) > h:
                 return "mitigated"
             if current_high <= h and current >= l:
                 return "tested_once"
