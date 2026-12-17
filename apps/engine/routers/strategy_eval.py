@@ -20,6 +20,11 @@ class StrategyRules:
     rsi_overbought:   float = 70.0
     rsi_bullish_zone: float = 45.0   # RSI > cette valeur → bullish zone
     rsi_bearish_zone: float = 55.0   # RSI < cette valeur → bearish zone
+    # "legacy" : comportement historique (seuil unique effectif à 45, extrêmes toujours
+    #            en retournement). "regime" : bande neutre entre les deux zones ;
+    #            extrêmes en retournement UNIQUEMENT en régime RANGING (en tendance,
+    #            un RSI extrême signale la force, pas un retournement).
+    rsi_mode:         str   = "legacy"
     min_confidence:   float = 55.0
     min_dps:          float = 60.0   # Sprint 4 — DPS minimum pour persister le signal
     min_persistence:  float = 0.0    # persistence_score (hysteresis) min requis à l'ingest
@@ -295,7 +300,23 @@ def evaluate_strategy(
             reasons.append(f"EMA{rules.ema_fast} < EMA{rules.ema_slow}")
 
     # ── RSI ────────────────────────────────────────────────────
-    if rsi is not None:
+    if rsi is not None and getattr(rules, "rsi_mode", "legacy") == "regime":
+        _reg_rsi = (regime or {}).get("regime", "UNKNOWN")
+        _lo, _hi = sorted((rules.rsi_bullish_zone, rules.rsi_bearish_zone))
+        if _reg_rsi == "RANGING" and rsi <= rules.rsi_oversold:
+            score += 20
+            reasons.append(f"RSI oversold en range ({rsi:.1f} ≤ {rules.rsi_oversold})")
+        elif _reg_rsi == "RANGING" and rsi >= rules.rsi_overbought:
+            score -= 20
+            reasons.append(f"RSI overbought en range ({rsi:.1f} ≥ {rules.rsi_overbought})")
+        elif rsi >= _hi:
+            score += 10
+            reasons.append(f"RSI momentum haussier ({rsi:.1f} ≥ {_hi})")
+        elif rsi <= _lo:
+            score -= 10
+            reasons.append(f"RSI momentum baissier ({rsi:.1f} ≤ {_lo})")
+        # entre _lo et _hi : zone neutre, 0 point
+    elif rsi is not None:
         if rsi <= rules.rsi_oversold:
             score += 20
             reasons.append(f"RSI oversold ({rsi:.1f} ≤ {rules.rsi_oversold})")
