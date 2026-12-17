@@ -120,7 +120,7 @@ class JupiterAdapter(VenueAdapter):
             try:
                 impact_pct = float(q.get("priceImpactPct") or 0) * 100
             except (TypeError, ValueError):
-                raise RuntimeError("priceImpactPct illisible — swap refusé")
+                raise RuntimeError("priceImpactPct illisible — swap refusé") from None
             if impact_pct > max_impact:
                 raise RuntimeError(
                     f"price impact {impact_pct:.2f}% > {max_impact}% — swap refusé")

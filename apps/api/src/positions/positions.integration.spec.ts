@@ -47,7 +47,9 @@ describe('PositionsController (integration)', () => {
   const prismaMock = {
     portfolio: {
       findFirst: jest.fn().mockResolvedValue(portfolio),
+      findUnique: jest.fn().mockResolvedValue(portfolio),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     asset: { findUnique: jest.fn().mockResolvedValue(asset) },
     position: {
