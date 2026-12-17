@@ -218,12 +218,16 @@ export class WatcherService {
       if (liquidated) triggered = 'LIQ';
     }
 
-    if (pos.direction === 'BUY') {
-      if (sl && livePrice <= sl) triggered = 'SL';
-      if (tp && livePrice >= tp) triggered = 'TP';
-    } else {
-      if (sl && livePrice >= sl) triggered = 'SL';
-      if (tp && livePrice <= tp) triggered = 'TP';
+    // La liquidation prime : si le seuil est franchi, la position est déjà morte,
+    // un SL/TP touché dans le même poll ne doit pas la requalifier.
+    if (triggered !== 'LIQ') {
+      if (pos.direction === 'BUY') {
+        if (sl && livePrice <= sl) triggered = 'SL';
+        if (tp && livePrice >= tp) triggered = 'TP';
+      } else {
+        if (sl && livePrice >= sl) triggered = 'SL';
+        if (tp && livePrice <= tp) triggered = 'TP';
+      }
     }
 
     if (!triggered) return false;

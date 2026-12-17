@@ -857,6 +857,18 @@ def apply_quality_gate(
     total_penalty = 0.0
     layer_scores = {}
 
+    # Données absentes = couches de protection non vérifiées : on ne bloque pas
+    # (trop de faux rejets) mais le signal est marqué et sa confiance pénalisée,
+    # au lieu de passer comme s'il avait été validé.
+    _unverified = []
+    if liquidity_data is None and asset_type == "CRYPTO":
+        _unverified.append("liquidité/spread")
+    if df is None or len(df) < 20:
+        _unverified.append("volume")
+    if _unverified:
+        total_penalty += 0.05 * len(_unverified)
+        flags.append("Non vérifié (données absentes) : " + ", ".join(_unverified))
+
     # Layer 2 — Session/timing
     session_result = _check_session(asset_type, session_info, timeframe)
     if not session_result["passed"]:
