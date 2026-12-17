@@ -1,4 +1,5 @@
 'use client';
+import { safeHref } from '@/lib/safe-url';
 import { isUnavailableSource } from '@/components/ui/DataSourceBadge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -230,7 +231,7 @@ export default function SentimentPage() {
                     </div>
                     {(item.url || item.permalink) && (
                       <a
-                        href={item.url || item.permalink}
+                        href={safeHref(item.url || item.permalink)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-blue-400 hover:text-blue-300 mt-2 inline-block"
@@ -266,7 +267,7 @@ export default function SentimentPage() {
                     </div>
                   </div>
                   {item.url && (
-                    <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:text-blue-300 shrink-0">→</a>
+                    <a href={safeHref(item.url)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:text-blue-300 shrink-0">→</a>
                   )}
                 </div>
               ))}

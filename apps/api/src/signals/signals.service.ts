@@ -44,6 +44,7 @@ export class SignalsService {
       await this.cronConfig.setLastRun(name);
     } catch (error) {
       await this.cronConfig.setLastError(name, (error as Error)?.message ?? 'Unknown error');
+      this.health.recordCronRun(name, 'error', (error as Error)?.message ?? 'Unknown error');
       throw error;
     } finally {
       await this.cronConfig.releaseLock(name);
@@ -201,7 +202,16 @@ export class SignalsService {
       this.logger.log(`CRON: scan ${tfStrategies.length} stratégies sur TF=${tf}, ${symbols.length} symboles`);
       scans.push(this.triggerScan(symbols, tf, { strategies: tfStrategies }));
     }
-    await Promise.allSettled(scans);
+    const outcomes = await Promise.allSettled(scans);
+    // Ne jamais avaler un échec de scan : sans ça le cron se déclare « ok »
+    // alors que le moteur n'a rien produit (signaux muets sans aucune alerte).
+    const failures = outcomes.filter((o): o is PromiseRejectedResult => o.status === 'rejected');
+    for (const f of failures) {
+      this.logger.error('scan_timeframe_failed', { error: (f.reason as Error)?.message ?? String(f.reason) });
+    }
+    if (failures.length === outcomes.length && outcomes.length > 0) {
+      throw new Error(`Tous les scans ont échoué (${failures.length}): ${(failures[0].reason as Error)?.message ?? failures[0].reason}`);
+    }
   }
 
   async findAll(opts: { page: number; limit: number; sort: string; profile?: string; market?: string; riskLevel?: string }) {

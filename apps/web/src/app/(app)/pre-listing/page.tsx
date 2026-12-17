@@ -1,4 +1,5 @@
 'use client';
+import { safeHref } from '@/lib/safe-url';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Star, RefreshCw, Rocket, AlertTriangle, ExternalLink, Search, Shield } from 'lucide-react';
@@ -315,7 +316,7 @@ export default function PreListingPage() {
               </div>
 
               {p.url && (
-                <a href={p.url} target="_blank" rel="noopener noreferrer"
+                <a href={safeHref(p.url)} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 mt-2">
                   <ExternalLink className="w-3 h-3" /> View on DEX
                 </a>

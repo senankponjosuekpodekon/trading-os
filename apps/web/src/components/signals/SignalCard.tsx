@@ -1,4 +1,5 @@
 'use client';
+import { safeHref } from '@/lib/safe-url';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -660,7 +661,7 @@ export function SignalCard({ signal, prices, aiExplain, loadingAi, onExplain }: 
           {news.articles?.length > 0 && (
             <div className="space-y-1">
               {news.articles.slice(0, 2).map((a: any, i: number) => (
-                <a key={i} href={a.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-1.5 group">
+                <a key={i} href={safeHref(a.url)} target="_blank" rel="noopener noreferrer" className="flex items-start gap-1.5 group">
                   <ExternalLink className="w-2.5 h-2.5 text-gray-600 group-hover:text-violet-400 mt-0.5 shrink-0" />
                   <span className="text-xs text-gray-500 group-hover:text-gray-300 line-clamp-1 transition-colors">{a.title}</span>
                 </a>
