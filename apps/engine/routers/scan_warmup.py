@@ -319,11 +319,6 @@ async def warmup_brvm():
             logger.warning("warmup_brvm_fetch_failed", error=str(e))
             brvm_results = []
         for res in brvm_results:
-            if res.get("is_mock"):
-                # Données fabriquées (scrape indisponible) : jamais persistées
-                # ni ingérées comme signal.
-                logger.warning("warmup_brvm_mock_skipped", symbol=res.get("symbol"))
-                continue
             sym = res.get("symbol", "")
             timeframe = res.get("timeframe", "1d")
             res["asset_type"] = "BRVM"

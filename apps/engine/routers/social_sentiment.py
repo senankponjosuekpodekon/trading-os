@@ -18,27 +18,6 @@ LUNARCRUSH_API_KEY = settings.lunarcrush_api_key
 # Bearer token sur lunarcrush.com/api4. La même clé fonctionne.
 LUNARCRUSH_BASE = "https://lunarcrush.com/api4/public/coins"
 
-# Mock social metrics by symbol for demo / API-fail fallback
-_SOCIAL_MOCK = {
-    "BTC": {"galaxy_score": 62, "alt_rank": 12, "social_dominance": 18.5, "interactions_per_post": 245},
-    "ETH": {"galaxy_score": 58, "alt_rank": 18, "social_dominance": 12.3, "interactions_per_post": 198},
-    "SOL": {"galaxy_score": 71, "alt_rank": 5, "social_dominance": 8.7, "interactions_per_post": 320},
-    "ADA": {"galaxy_score": 45, "alt_rank": 35, "social_dominance": 2.1, "interactions_per_post": 85},
-    "DOT": {"galaxy_score": 39, "alt_rank": 42, "social_dominance": 1.4, "interactions_per_post": 60},
-    "AVAX": {"galaxy_score": 52, "alt_rank": 28, "social_dominance": 2.8, "interactions_per_post": 110},
-    "LINK": {"galaxy_score": 48, "alt_rank": 31, "social_dominance": 2.5, "interactions_per_post": 95},
-    "MATIC": {"galaxy_score": 41, "alt_rank": 40, "social_dominance": 1.8, "interactions_per_post": 70},
-    "BNB": {"galaxy_score": 55, "alt_rank": 22, "social_dominance": 4.5, "interactions_per_post": 140},
-    "XRP": {"galaxy_score": 64, "alt_rank": 10, "social_dominance": 7.2, "interactions_per_post": 260},
-    "DOGE": {"galaxy_score": 68, "alt_rank": 8, "social_dominance": 9.1, "interactions_per_post": 410},
-    "UNI": {"galaxy_score": 44, "alt_rank": 36, "social_dominance": 1.2, "interactions_per_post": 55},
-    "AAVE": {"galaxy_score": 47, "alt_rank": 33, "social_dominance": 1.0, "interactions_per_post": 48},
-    "LDO": {"galaxy_score": 43, "alt_rank": 38, "social_dominance": 0.9, "interactions_per_post": 42},
-    "ARB": {"galaxy_score": 49, "alt_rank": 29, "social_dominance": 1.6, "interactions_per_post": 88},
-    "OP": {"galaxy_score": 46, "alt_rank": 34, "social_dominance": 1.3, "interactions_per_post": 65},
-}
-
-
 def _symbol_base(symbol: str) -> str:
     return symbol.split("/")[0]
 
@@ -54,10 +33,10 @@ async def _http_get(url: str, params: Optional[dict] = None, headers: Optional[d
 
 
 async def fetch_social_metrics(symbol: str) -> dict:
-    """Fetch LunarCrush v4 social metrics for a symbol. Fallback to mock if no key/failure."""
+    """Fetch LunarCrush v4 social metrics for a symbol. source=unavailable si pas de clé / échec."""
     base = _symbol_base(symbol)
     if not LUNARCRUSH_API_KEY:
-        return _mock_metrics(base)
+        return _unavailable_metrics(base)
 
     try:
         data = await _http_get(
@@ -80,16 +59,19 @@ async def fetch_social_metrics(symbol: str) -> dict:
             }
     except Exception:
         pass
-    return _mock_metrics(base)
+    return _unavailable_metrics(base)
 
 
-def _mock_metrics(base: str) -> dict:
-    defaults = {"galaxy_score": 50, "alt_rank": 50, "social_dominance": 1.0, "interactions_per_post": 50}
-    data = _SOCIAL_MOCK.get(base, defaults)
+def _unavailable_metrics(base: str) -> dict:
+    """Source indisponible : aucune métrique inventée."""
     return {
         "symbol": base,
-        **data,
-        "source": "mock",
+        "galaxy_score": None,
+        "alt_rank": None,
+        "social_dominance": None,
+        "interactions_per_post": None,
+        "sentiment": None,
+        "source": "unavailable",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 

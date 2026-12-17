@@ -5,7 +5,6 @@ Most sources require optional API keys; when missing/unreachable we fallback to 
 """
 import httpx
 import asyncio
-import random
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 
@@ -102,7 +101,7 @@ async def fetch_exchange_netflow(symbol: str) -> Optional[dict]:
     base = _symbol_base(symbol)
     ca_sym = COINALYZE_SYMBOLS.get(base)
     if not COINALYZE_API_KEY or not ca_sym:
-        return _mock_netflow(base)
+        return None
 
     import time as _time
     now = int(_time.time())
@@ -114,10 +113,10 @@ async def fetch_exchange_netflow(symbol: str) -> Optional[dict]:
             params={"symbols": ca_sym, "interval": "daily", "from": str(from_), "to": str(now)},
         )
         if not isinstance(data, list) or not data:
-            return _mock_netflow(base)
+            return None
         history = data[0].get("history", []) if isinstance(data[0], dict) else []
         if len(history) < 2:
-            return _mock_netflow(base)
+            return None
         oi_now = float(history[-1].get("c", 0))
         oi_1d_ago = float(history[-2].get("c", 0))
         oi_7d_ago = float(history[0].get("c", 0))
@@ -130,18 +129,7 @@ async def fetch_exchange_netflow(symbol: str) -> Optional[dict]:
             "source": "coinalyze",
         }
     except Exception:
-        return _mock_netflow(base)
-
-
-def _mock_netflow(base: str) -> dict:
-    # random but deterministic-ish inflow/outflow
-    rng = random.Random(hash(base) % 10000)
-    return {
-        "symbol": base,
-        "netflow_1d": round(rng.uniform(-1000, 1000), 2),
-        "netflow_7d": round(rng.uniform(-5000, 5000), 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── MVRV Ratio (CoinGecko market-cap / realized-cap proxy) ───────
@@ -154,7 +142,7 @@ async def fetch_mvrv(symbol: str) -> Optional[dict]:
     base = _symbol_base(symbol)
     cg_id = COINGECKO_IDS.get(base)
     if not cg_id:
-        return _mock_mvrv(base)
+        return None
 
     try:
         from utils.coingecko import cg_get
@@ -171,7 +159,7 @@ async def fetch_mvrv(symbol: str) -> Optional[dict]:
         circulating = md.get("circulating_supply", 0) or 0
 
         if market_cap <= 0 or fdv <= 0:
-            return _mock_mvrv(base)
+            return None
 
         mvrv_proxy = market_cap / fdv
 
@@ -193,17 +181,7 @@ async def fetch_mvrv(symbol: str) -> Optional[dict]:
             "source": "coingecko-proxy",
         }
     except Exception:
-        return _mock_mvrv(base)
-
-
-def _mock_mvrv(base: str) -> dict:
-    rng = random.Random(hash(base) % 10000)
-    return {
-        "symbol": base,
-        "mvrv": round(rng.uniform(1.0, 3.0), 3),
-        "mvrv_30d_avg": round(rng.uniform(1.5, 2.5), 3),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Developer Activity ───────────────────────────────────────────
@@ -218,7 +196,7 @@ async def fetch_developer_activity(symbol: str) -> Optional[dict]:
     try:
         data = await _http_get(url, headers={"Accept": "application/vnd.github.v3+json"})
         if not isinstance(data, list) or not data:
-            return _mock_dev_activity(base)
+            return None
         # last 4 weeks ~ 30 days, last 8 weeks ~ 60 days
         commits_30d = sum(sum(w.get("days", [])) for w in data[-4:])
         commits_60d = sum(sum(w.get("days", [])) for w in data[-8:])
@@ -242,20 +220,7 @@ async def fetch_developer_activity(symbol: str) -> Optional[dict]:
             "source": "github",
         }
     except Exception:
-        return _mock_dev_activity(base)
-
-
-def _mock_dev_activity(base: str) -> Optional[dict]:
-    rng = random.Random(hash(base) % 10000)
-    commits_30d = rng.randint(5, 200)
-    return {
-        "symbol": base,
-        "commits_30d": commits_30d,
-        "commits_60d": commits_30d + rng.randint(0, 100),
-        "latest_release": None,
-        "latest_release_date": None,
-        "source": "mock",
-    }
+        return None
 
 
 # ── Smart Contract Activity / TVL ────────────────────────────────
@@ -280,20 +245,7 @@ async def fetch_defi_tvl(symbol: str) -> Optional[dict]:
             "source": "defillama",
         }
     except Exception:
-        return _mock_tvl(base)
-
-
-def _mock_tvl(base: str) -> Optional[dict]:
-    rng = random.Random(hash(base) % 10000)
-    tvl = rng.uniform(1e9, 50e9)
-    change = rng.uniform(-10, 10)
-    return {
-        "symbol": base,
-        "tvl": round(tvl, 2),
-        "tvl_7d_ago": round(tvl / (1 + change / 100), 2),
-        "tvl_change_7d_pct": round(change, 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Stablecoin Flow (DefiLlama stablecoins API — free) ───────────
@@ -306,7 +258,7 @@ async def fetch_stablecoin_flow(symbol: str) -> Optional[dict]:
     try:
         data = await _http_get(f"{DEFILLAMA_STABLE}/stablecoincharts/all")
         if not isinstance(data, list) or len(data) < 2:
-            return _mock_stablecoin_flow()
+            return None
         latest = data[-1]
         prev_1d = data[-2] if len(data) >= 2 else latest
         prev_7d = data[-8] if len(data) >= 8 else data[0]
@@ -325,17 +277,7 @@ async def fetch_stablecoin_flow(symbol: str) -> Optional[dict]:
             "source": "defillama",
         }
     except Exception:
-        return _mock_stablecoin_flow()
-
-
-def _mock_stablecoin_flow() -> dict:
-    rng = random.Random(42)
-    return {
-        "symbol": "USDT/global",
-        "netflow_1d": round(rng.uniform(-500, 500), 2),
-        "netflow_7d": round(rng.uniform(-2000, 2000), 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── NVT Ratio (CoinGecko market_cap / volume proxy) ──────────────
@@ -348,7 +290,7 @@ async def fetch_nvt(symbol: str) -> Optional[dict]:
     base = _symbol_base(symbol)
     cg_id = COINGECKO_IDS.get(base)
     if not cg_id:
-        return _mock_nvt(base)
+        return None
 
     try:
         from utils.coingecko import cg_get
@@ -361,7 +303,7 @@ async def fetch_nvt(symbol: str) -> Optional[dict]:
         volume_24h = md.get("total_volume", {}).get("usd", 0) or 0
 
         if market_cap <= 0 or volume_24h <= 0:
-            return _mock_nvt(base)
+            return None
 
         # NVT = market_cap / daily_volume (simplified — annualized would be *365)
         # Using daily ratio as a proxy: higher = overvalued, lower = active network
@@ -374,17 +316,7 @@ async def fetch_nvt(symbol: str) -> Optional[dict]:
             "source": "coingecko-proxy",
         }
     except Exception:
-        return _mock_nvt(base)
-
-
-def _mock_nvt(base: str) -> dict:
-    rng = random.Random(hash(base) % 10000)
-    return {
-        "symbol": base,
-        "nvt": round(rng.uniform(40, 120), 2),
-        "nvt_30d_avg": round(rng.uniform(50, 100), 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Whale Alert proxy ─────────────────────────────────────────────
@@ -395,7 +327,7 @@ async def fetch_whale_alert(symbol: str, min_value_usd: float = 10_000_000) -> O
     """
     base = _symbol_base(symbol)
     if not WHALE_ALERT_API_KEY or base not in ("BTC", "ETH"):
-        return _mock_whale_alert(base)
+        return None
 
     try:
         # last ~1h window
@@ -436,21 +368,7 @@ async def fetch_whale_alert(symbol: str, min_value_usd: float = 10_000_000) -> O
             "source": "whale-alert",
         }
     except Exception:
-        return _mock_whale_alert(base)
-
-
-def _mock_whale_alert(base: str) -> dict:
-    rng = random.Random(hash(base) % 10000)
-    inflow = rng.uniform(10e6, 50e6)
-    outflow = rng.uniform(10e6, 50e6)
-    return {
-        "symbol": base,
-        "count": rng.randint(0, 20),
-        "inflow_usd": round(inflow, 2),
-        "outflow_usd": round(outflow, 2),
-        "net_usd": round(outflow - inflow, 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Liquidations (Coinalyze — free, 40 req/min) ─────────────────
@@ -599,7 +517,7 @@ async def fetch_smart_contract_activity(symbol: str) -> Optional[dict]:
         "tx_count_24h": tx_count_24h,
         "volume_24h": volume_24h,
         "tvl": tvl,
-        "source": "geckoterminal" if dau else ("defillama" if tvl else "mock"),
+        "source": "geckoterminal" if dau else ("defillama" if tvl else "unavailable"),
     }
 
 

@@ -133,8 +133,8 @@ async def _analyze_sentiment(articles: list[dict], symbol: str) -> tuple[str, fl
         return "neutral", 0.0
 
     from routers.llm import _call_llm, _effective_provider
-    if _effective_provider() == "mock":
-        return _mock_sentiment(articles)
+    if _effective_provider() == "unavailable":
+        return _keyword_sentiment(articles)
 
     headlines = "\n".join(
         f"- {a['title']}" for a in articles[:8] if a.get("title")
@@ -172,8 +172,8 @@ JSON:"""
     return "neutral", 0.0
 
 
-def _mock_sentiment(articles: list[dict]) -> tuple[str, float]:
-    """Heuristique simple basée sur mots-clés quand LLM non dispo."""
+def _keyword_sentiment(articles: list[dict]) -> tuple[str, float]:
+    """Heuristique déterministe sur de VRAIS titres (mots-clés) quand le LLM est indisponible."""
     bullish_words = {"surge", "rally", "bull", "gain", "rise", "high", "record", "adoption", "approve", "launch"}
     bearish_words = {"crash", "drop", "fall", "bear", "hack", "ban", "sell", "low", "warning", "fear", "dump"}
     score = 0.0
@@ -269,7 +269,7 @@ async def get_news_sentiment(req: NewsRequest) -> SentimentResult:
     if req.analyze:
         sentiment_label, score = await _analyze_sentiment(raw_articles, req.symbol)
     else:
-        sentiment_label, score = _mock_sentiment(raw_articles)
+        sentiment_label, score = _keyword_sentiment(raw_articles)
 
     bonus = _score_to_bonus(score)
 

@@ -75,29 +75,10 @@ class BrvmFundamentals:
 
 
 # Fallback fundamental values (mocked when live scrape is unavailable)
-_FUNDAMENTAL_MOCK = {
-    "SNTS":   {"pe_ratio": 12.5, "dividend_yield": 4.2, "revenue_growth": 6.1, "roe": 18.0, "fcf": 150_000},
-    "ORGT":   {"pe_ratio": 14.8, "dividend_yield": 3.5, "revenue_growth": 4.3, "roe": 15.2, "fcf": 120_000},
-    "PALC":   {"pe_ratio": 8.3,  "dividend_yield": 5.1, "revenue_growth": 8.7, "roe": 21.5, "fcf": 95_000},
-    "SGBF":   {"pe_ratio": 9.1,  "dividend_yield": 4.8, "revenue_growth": 3.2, "roe": 17.8, "fcf": 200_000},
-    "BOABF":  {"pe_ratio": 6.5,  "dividend_yield": 6.2, "revenue_growth": 7.4, "roe": 22.1, "fcf": 180_000},
-    "ETIT":   {"pe_ratio": 5.7,  "dividend_yield": 4.0, "revenue_growth": 5.5, "roe": 19.5, "fcf": 1_200_000},
-    "CIEC":   {"pe_ratio": 11.2, "dividend_yield": 3.8, "revenue_growth": 2.1, "roe": 13.6, "fcf": 80_000},
-    "NSIC":   {"pe_ratio": 7.4,  "dividend_yield": 5.5, "revenue_growth": 9.3, "roe": 20.4, "fcf": 65_000},
-    "ONTBF":  {"pe_ratio": 10.1, "dividend_yield": 4.4, "revenue_growth": 1.8, "roe": 14.2, "fcf": 55_000},
-    "SOGC":   {"pe_ratio": 13.6, "dividend_yield": 3.1, "revenue_growth": 6.7, "roe": 16.9, "fcf": 70_000},
-    "BICC":   {"pe_ratio": 8.9,  "dividend_yield": 4.6, "revenue_growth": 4.5, "roe": 18.3, "fcf": 45_000},
-    "CBIBF":  {"pe_ratio": 7.2,  "dividend_yield": 5.0, "revenue_growth": 7.8, "roe": 21.0, "fcf": 110_000},
-    "ABJC":   {"pe_ratio": 15.3, "dividend_yield": 2.9, "revenue_growth": 0.5, "roe": 10.1, "fcf": 12_000},
-    "STAC":   {"pe_ratio": 16.8, "dividend_yield": 2.5, "revenue_growth": 1.2, "roe": 12.4, "fcf": 90_000},
-    "SIVC":   {"pe_ratio": 4.9,  "dividend_yield": 7.1, "revenue_growth": 11.2, "roe": 24.8, "fcf": 8_000},
-}
-
-
 async def fetch_bfin_fundamentals(symbol: str) -> BrvmFundamentals:
     """
     Scrape bfin.brvm.org for fundamental data.
-    Falls back to a static mock table if the site is unreachable or unparsable.
+    Retourne source=unavailable (métriques None) si le site est injoignable ou illisible.
     """
     url = f"https://bfin.brvm.org/fr/societes/{symbol.lower()}/indicateurs-financiers"
     try:
@@ -105,7 +86,7 @@ async def fetch_bfin_fundamentals(symbol: str) -> BrvmFundamentals:
             r = await client.get(url)
             r.raise_for_status()
     except Exception:
-        return _mock_fundamentals(symbol)
+        return _unavailable_fundamentals(symbol)
 
     soup = BeautifulSoup(r.text, "lxml")
     data: dict = {}
@@ -133,12 +114,12 @@ async def fetch_bfin_fundamentals(symbol: str) -> BrvmFundamentals:
     # If we got at least one metric, treat it as live; otherwise fallback.
     if any(v is not None for v in data.values()):
         return BrvmFundamentals(symbol=symbol, source="bfin", **data)
-    return _mock_fundamentals(symbol)
+    return _unavailable_fundamentals(symbol)
 
 
-def _mock_fundamentals(symbol: str) -> BrvmFundamentals:
-    values = _FUNDAMENTAL_MOCK.get(symbol, {})
-    return BrvmFundamentals(symbol=symbol, source="mock", **values)
+def _unavailable_fundamentals(symbol: str) -> BrvmFundamentals:
+    """Source indisponible : toutes les métriques restent à None (inconnu)."""
+    return BrvmFundamentals(symbol=symbol, source="unavailable")
 
 
 async def fetch_fundamental_metrics(symbols: List[str]) -> List[BrvmFundamentals]:

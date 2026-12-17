@@ -9,9 +9,10 @@ from datetime import datetime
 from scrapers.brvm_scraper import (
     BRVM_SYMBOLS,
     fetch_brvm_quotes,
-    _mock_brvm_quotes,
+
     is_brvm_symbol,
 )
+from tests.fixtures.brvm_quotes import sample_brvm_quotes as _mock_brvm_quotes
 from scrapers.brvm_fundamentals import (
     fundamental_score,
     FundamentalScoreOut,

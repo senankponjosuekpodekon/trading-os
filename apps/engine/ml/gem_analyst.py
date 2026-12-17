@@ -82,7 +82,7 @@ async def gem_llm_comment(gem: Dict[str, Any]) -> Dict[str, Any] | None:
         # 150 tokens coupait la réponse avant la ligne CONVICTION — le
         # verdict n'était jamais parsé ni stampé dans les snapshots.
         text, provider, _model = await _call_llm_with_fallback(prompt, max_tokens=320)
-        if not text or provider == "mock":
+        if not text or provider == "unavailable":
             return None
         text = text.strip()
         conviction = None

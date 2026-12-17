@@ -10,7 +10,6 @@ from scrapers.forex_calendar_scraper import (
     invalidate_cache,
 )
 from routers.forex_context import (
-    _mock_dxy_df,
     _dxy_momentum,
     _apply_dxy_adjustment,
 )
@@ -47,12 +46,19 @@ def test_macro_context_risk_within_2h():
     assert macro_risk is True
 
 
-def test_dxy_momentum_mock():
-    df = _mock_dxy_df(30)
+def test_dxy_momentum_from_real_series():
+    import pandas as pd
+    df = pd.DataFrame({"close": [100.0 + i * 0.1 for i in range(30)]})
     m = _dxy_momentum(df, days=5)
-    assert "momentum_5d" in m
     assert isinstance(m["momentum_5d"], float)
     assert m["current"] is not None
+
+
+def test_dxy_unavailable_applies_no_adjustment_and_never_invents_data():
+    dxy = {"current": None, "momentum_5d": 0.0, "trend_20d": 0.0, "source": "unavailable"}
+    score, reasons = _apply_dxy_adjustment("EUR/USD", 50, dxy)
+    assert score == 50
+    assert any("indisponible" in r for r in reasons)
 
 
 def test_apply_dxy_adjustment_inverse_pair():

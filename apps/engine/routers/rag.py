@@ -318,7 +318,7 @@ Réponds en français, de façon concise et précise.
 
 === RÉPONSE ==="""
 
-        # 5. Appeler le LLM avec fallback local : Ollama -> OpenAI -> mock
+        # 5. Appeler le LLM avec fallback local : Ollama -> OpenAI -> indisponible
         from routers.llm import _call_llm_with_fallback
         answer, provider_used, model_used = await _call_llm_with_fallback(prompt, max_tokens=500)
 

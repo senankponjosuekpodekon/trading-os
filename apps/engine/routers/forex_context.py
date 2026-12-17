@@ -2,7 +2,6 @@
 Forex macro context — DXY momentum + economic calendar macro risk.
 Used by scan.py for FOREX assets only.
 """
-from datetime import datetime, timezone
 from typing import Optional
 import httpx
 import pandas as pd
@@ -47,17 +46,6 @@ async def fetch_dxy_daily(limit: int = 30) -> Optional[pd.DataFrame]:
         return None
 
 
-def _mock_dxy_df(limit: int = 30) -> pd.DataFrame:
-    """Generate a plausible DXY daily series when API is unavailable."""
-    import numpy as np
-    np.random.seed(42)
-    base = 103.0
-    returns = np.random.normal(0.0, 0.003, size=limit)
-    closes = base * np.exp(np.cumsum(returns))
-    dates = pd.date_range(end=datetime.now(timezone.utc).date(), periods=limit, freq="D")
-    return pd.DataFrame({"datetime": dates, "close": closes})
-
-
 def _dxy_momentum(df: pd.DataFrame, days: int = 5) -> dict:
     """Compute 5-day momentum and 20-day trend for DXY."""
     if len(df) < days + 1:
@@ -75,20 +63,24 @@ def _dxy_momentum(df: pd.DataFrame, days: int = 5) -> dict:
 
 
 async def get_dxy_momentum(days: int = 5) -> dict:
-    """Get DXY momentum with caching. Falls back to mock."""
+    """DXY momentum. Source réelle uniquement : "live", "cache" (dernière valeur
+    réelle de moins de 24 h) ou "unavailable" (aucun ajustement, jamais de données inventées)."""
     from time import monotonic
     now = monotonic()
+    source = "live"
     if _dxy_cache["df"] is None or (now - _dxy_cache["ts"]) > _DXY_CACHE_TTL:
         df = await fetch_dxy_daily(limit=max(30, days + 10))
-        source = "live"
-        if df is None:
-            df = _mock_dxy_df(limit=30)
-            source = "mock"
-        _dxy_cache["df"] = df
-        _dxy_cache["ts"] = now
+        if df is not None:
+            _dxy_cache["df"] = df
+            _dxy_cache["ts"] = now
+        elif _dxy_cache["df"] is not None and (now - _dxy_cache["ts"]) <= 86400:
+            df = _dxy_cache["df"]
+            source = "cache"
+        else:
+            return {"current": None, "momentum_5d": 0.0, "trend_20d": 0.0,
+                    "source": "unavailable"}
     else:
         df = _dxy_cache["df"]
-        source = "live" if _dxy_cache["ts"] > 0 else "mock"
 
     momentum = _dxy_momentum(df, days=days)
     momentum["source"] = source
@@ -102,6 +94,8 @@ def _apply_dxy_adjustment(symbol: str, score: float, dxy: dict) -> tuple[float, 
     - USD/JPY, USD/CHF, USD/CAD : stronger DXY → stronger pair
     """
     reasons = []
+    if dxy.get("source") == "unavailable":
+        return score, ["DXY indisponible — aucun ajustement appliqué"]
     momentum = dxy.get("momentum_5d", 0.0)
     threshold = 0.005  # 0.5% over 5 days
 

@@ -6,38 +6,43 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import asyncio
 
 from routers.onchain_advanced import (
-    fetch_exchange_netflow,
-    fetch_mvrv,
-    fetch_developer_activity,
-    fetch_defi_tvl,
     get_advanced_onchain_context,
     advanced_onchain_bonus,
 )
 
 
-def test_netflow_returns_dict():
-    res = asyncio.run(fetch_exchange_netflow("BTC/USDT"))
-    assert isinstance(res, dict)
-    assert "netflow_1d" in res
-    assert "source" in res
+import pytest
 
 
-def test_mvrv_returns_dict():
-    res = asyncio.run(fetch_mvrv("BTC/USDT"))
-    assert isinstance(res, dict)
-    assert "mvrv" in res
+@pytest.fixture
+def no_network(monkeypatch):
+    """Toutes les sources HTTP échouent : aucune donnée ne doit être inventée."""
+    import routers.onchain_advanced as oa
+
+    async def _fail(*args, **kwargs):
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(oa, "_http_get", _fail)
+    return oa
 
 
-def test_developer_activity_returns_dict():
-    res = asyncio.run(fetch_developer_activity("BTC/USDT"))
-    assert isinstance(res, dict)
-    assert "commits_30d" in res
+@pytest.mark.parametrize("fetcher,symbol", [
+    ("fetch_exchange_netflow", "BTC/USDT"),
+    ("fetch_mvrv", "BTC/USDT"),
+    ("fetch_developer_activity", "BTC/USDT"),
+    ("fetch_defi_tvl", "ETH/USDT"),
+    ("fetch_nvt", "BTC/USDT"),
+    ("fetch_whale_alert", "BTC/USDT"),
+    ("fetch_stablecoin_flow", "BTC/USDT"),
+])
+def test_source_failure_returns_none_never_mock_data(no_network, fetcher, symbol):
+    res = asyncio.run(getattr(no_network, fetcher)(symbol))
+    assert res is None
 
 
-def test_defi_tvl_returns_dict():
-    res = asyncio.run(fetch_defi_tvl("ETH/USDT"))
-    assert isinstance(res, dict)
-    assert "tvl_change_7d_pct" in res
+def test_no_mock_functions_left_in_onchain_module():
+    import routers.onchain_advanced as oa
+    assert not [n for n in dir(oa) if n.startswith("_mock")]
 
 
 def test_advanced_context_aggregate():

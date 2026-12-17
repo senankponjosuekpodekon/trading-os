@@ -91,16 +91,16 @@ def _effective_provider() -> str:
         return "ollama"
     if OPENAI_API_KEY:
         return "openai"
-    # Auto-detect: if Ollama URL is set, prefer it over mock
+    # Auto-detect: Ollama si configuré, sinon indisponible
     if OLLAMA_BASE_URL:
         return "ollama"
-    return "mock"
+    return "unavailable"
 
 def _effective_model() -> str:
     p = _effective_provider()
     if p == "ollama":  return OLLAMA_MODEL
     if p == "openai":  return OPENAI_MODEL
-    return "mock"
+    return "unavailable"
 
 
 class ExplainRequest(BaseModel):
@@ -538,7 +538,7 @@ Sois factuel, cite les chiffres. Maximum 300 mots."""
 
 
 async def _call_llm(prompt: str, max_tokens: int = 400) -> str:
-    """Delegate to _call_llm_with_fallback for consistent Ollama→OpenAI→mock chain."""
+    """Delegate to _call_llm_with_fallback for consistent Ollama→OpenAI→indisponible chain."""
     text, _provider, _model = await _call_llm_with_fallback(prompt, max_tokens=max_tokens)
     return text
 
@@ -556,11 +556,11 @@ async def _call_llm_with_fallback(
     messages: list[dict] | None = None,
 ) -> tuple[str, str, str]:
     """Appelle Ollama en priorité (ou OpenAI selon préférence admin), puis
-    l'autre provider en fallback, puis le mock.
+    l'autre provider en fallback, puis "indisponible".
 
     Point d'entrée unique du fallback LLM — utilisé par /llm/explain,
     /llm/review-position, /llm/weekly-report ET /llm/chat pour éviter la
-    duplication de la logique de bascule Ollama→OpenAI→mock.
+    duplication de la logique de bascule Ollama→OpenAI→indisponible.
 
     Le choix des providers actifs et l'ordre de préférence sont contrôlés
     par l'admin via system_settings (clé "llm_config", cf. _get_llm_config).
@@ -583,7 +583,7 @@ async def _call_llm_with_fallback(
     try:
         from openai import AsyncOpenAI
     except Exception as e:
-        return _mock_response(prompt or "", error=str(e)), "mock", "mock"
+        return _unavailable_response(str(e)), "unavailable", "unavailable"
 
     cfg = await _get_llm_config()
     ollama_enabled = bool(cfg.get("ollamaEnabled", True)) and bool(OLLAMA_BASE_URL)
@@ -632,22 +632,13 @@ async def _call_llm_with_fallback(
             last_error = str(e)
             continue
 
-    return _mock_response(prompt or "", error=last_error or ""), "mock", "mock"
+    return _unavailable_response(last_error or ""), "unavailable", "unavailable"
 
 
-def _mock_response(prompt: str, error: str = "") -> str:
-    if "signal" in prompt.lower() and "BUY" in prompt:
-        return ("Signal BUY détecté sur cet actif. Les EMAs sont alignées à la hausse et le MACD confirme le momentum haussier. "
-                "Le RSI se situe en zone neutre à bullish, laissant de la marge avant la zone de surachat. "
-                "Veuillez configurer votre clé OPENAI_API_KEY pour obtenir une analyse GPT-4o complète.")
-    elif "signal" in prompt.lower() and "SELL" in prompt:
-        return ("Signal SELL détecté. Les EMAs indiquent une structure baissière et le MACD est en territoire négatif. "
-                "La pression vendeuse semble dominer à ce timeframe. "
-                "Veuillez configurer votre clé OPENAI_API_KEY pour une analyse complète.")
-    elif error:
-        return f"[Mode démo — Erreur OpenAI: {error[:100]}] Configurez OPENAI_API_KEY dans votre .env pour activer GPT-4o."
-    else:
-        return "Analyse IA indisponible — configurez OPENAI_API_KEY dans votre .env."
+def _unavailable_response(error: str = "") -> str:
+    """Aucune analyse inventée : message d'indisponibilité explicite."""
+    suffix = f" ({error[:100]})" if error else ""
+    return "Analyse IA indisponible — aucun fournisseur LLM n'a répondu" + suffix + "."
 
 
 # ── Cache des réponses (explain/review sur données figées) ──────────
@@ -709,7 +700,7 @@ async def explain_signal(req: ExplainRequest):
         "ai_explanation": explanation,
         "language":    req.language,
     }
-    if provider != "mock":
+    if provider != "unavailable":
         await _cache_set(cache_key, "explain", result, provider, model)
     return {**result, "model": model, "provider": provider, "cached": False}
 
@@ -736,7 +727,7 @@ async def review_position(req: ReviewPositionRequest):
         "ai_review":  text,
     }
 
-    if is_closed and provider != "mock":
+    if is_closed and provider != "unavailable":
         await _cache_set(cache_key, "review", result, provider, model)
 
     return {**result, "model": model, "provider": provider, "cached": False}
@@ -866,7 +857,7 @@ async def _chat_with_tools(messages: List[dict], max_tokens: int = 500, max_roun
         except Exception:
             continue  # provider suivant
 
-    return None, "mock", "mock", None
+    return None, "unavailable", "unavailable", None
 
 
 async def _check_token_budget(user_id: Optional[str]) -> None:
@@ -946,27 +937,12 @@ async def chat(req: ChatRequest):
         # Tools non supportés par le provider → chat classique
         reply, provider, model = await _call_llm_with_fallback(messages=messages, max_tokens=500)
         usage = None
-    if provider == "mock":
-        reply = _mock_chat_response(req.message, error="ollama_openai_unavailable")
+    if provider == "unavailable":
+        reply = _unavailable_response("ollama_openai_unavailable")
     if usage:
         await _log_llm_usage(req.user_id, "chat", provider, model, usage)
     return {"reply": reply, "model": model, "provider": provider, "language": req.language,
             "usage": usage or {}}
-
-
-def _mock_chat_response(message: str, error: str = "") -> str:
-    msg = message.lower()
-    if any(w in msg for w in ("salut", "bonjour", "coucou")):
-        return "Bonjour ! Je suis Trading Copilot. Comment puis-je vous aider aujourd'hui ?"
-    if "stratégie" in msg:
-        return "Une stratégie robuste combine tendance (EMA), momentum (RSI/MACD) et gestion du risque (R/R > 1.5, stop-loss serré). Testez-la dans le Lab avant production."
-    if any(w in msg for w in ("signal", "buy", "sell", "achat", "vente")):
-        return "Pour analyser un signal, je regarde la confiance, le R/R, le régime de marché et le sentiment. Envoyez-moi l'ID du signal pour une explication détaillée."
-    if any(w in msg for w in ("risque", "stop loss", "stop-loss", "sizing")):
-        return "Ne risquez jamais plus de 1-2% du capital par trade. Placez le stop-loss sur un niveau technique (support/résistance ou ATR)."
-    if error:
-        return f"[Mode démo — LLM indisponible : {error[:100]}] Configurez OPENAI_API_KEY ou Ollama."
-    return "Je peux vous aider sur les signaux, les stratégies, le backtesting et la gestion du risque. Quel est votre sujet ?"
 
 
 @router.get("/llm/health")
@@ -980,16 +956,16 @@ async def llm_health():
             async with httpx.AsyncClient(timeout=3.0) as client:
                 resp = await client.get(f"{OLLAMA_BASE_URL}/api/tags", headers=_OLLAMA_CF_HEADERS or None)
                 if resp.status_code != 200:
-                    provider = "mock"
+                    provider = "unavailable"
         except Exception:
-            provider = "mock"
+            provider = "unavailable"
 
     return {
         "provider":          provider,
-        "model":             _effective_model() if provider != "mock" else "mock",
+        "model":             _effective_model() if provider != "unavailable" else "unavailable",
         "openai_configured": bool(OPENAI_API_KEY),
         "ollama_url":        OLLAMA_BASE_URL if provider == "ollama" else None,
-        "status":            "ready" if provider != "mock" else "mock_mode",
+        "status":            "ready" if provider != "unavailable" else "unavailable",
     }
 
 

@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from scrapers.brvm_scraper import (
     TOP_SYMBOLS,
     fetch_brvm_quotes,
-    _mock_brvm_quotes,
     is_brvm_symbol,
     fetch_brvm_history,
     batch_fetch_brvm_history,
@@ -22,7 +21,6 @@ router = APIRouter()
 
 # Re-export pour compatibilité tests existants
 fetch_brvm_quotes = fetch_brvm_quotes
-_mock_brvm_quotes = _mock_brvm_quotes
 is_brvm_symbol = is_brvm_symbol
 
 
@@ -130,7 +128,6 @@ def _analyze_brvm_signal(
 
         results.append({
             **q,
-            "is_mock":    bool(q.get("is_mock")),
             "signal":     signal,
             "score":      score,
             "confidence": confidence_normalized,
@@ -145,12 +142,8 @@ async def analyze_brvm_symbols(symbols: Optional[List[str]] = None) -> List[dict
     from routers.strategy_eval import parse_rules, evaluate_strategy
 
     quotes = await fetch_brvm_quotes()
-    is_mock = False
     if not quotes:
-        quotes = _mock_brvm_quotes()
-        is_mock = True
-    # Marqueur de provenance propagé jusqu'au warmup (aucun signal sur données fabriquées).
-    quotes = [{**q, "is_mock": is_mock} for q in quotes]
+        return []  # source indisponible : aucun signal, aucune donnée inventée
 
     if symbols:
         quotes = [q for q in quotes if q["symbol"] in symbols]
@@ -325,7 +318,6 @@ async def analyze_brvm_symbols(symbols: Optional[List[str]] = None) -> List[dict
 
         results.append({
             "symbol":        q["symbol"],
-            "is_mock":       bool(q.get("is_mock")),
             "timeframe":     "1d",
             "signal":        signal,
             "confidence":    confidence,
@@ -360,8 +352,7 @@ async def get_brvm_quotes():
     """Cours temps réel BRVM."""
     quotes = await fetch_brvm_quotes()
     if not quotes:
-        quotes = _mock_brvm_quotes()
-        return {"quotes": quotes, "count": len(quotes), "source": "mock", "timestamp": datetime.now(timezone.utc).isoformat()}
+        return {"quotes": [], "count": 0, "source": "unavailable", "timestamp": datetime.now(timezone.utc).isoformat()}
     return {"quotes": quotes, "count": len(quotes), "source": "live", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
@@ -369,11 +360,8 @@ async def get_brvm_quotes():
 async def scan_brvm(req: BrvmScanRequest):
     """Scan BRVM : momentum + volume + données fondamentales."""
     quotes = await fetch_brvm_quotes()
-    if not quotes:
-        quotes = _mock_brvm_quotes()
-        source = "mock"
-    else:
-        source = "live"
+    source = "live" if quotes else "unavailable"
+    quotes = quotes or []
 
     if req.symbols:
         quotes = [q for q in quotes if q["symbol"] in req.symbols]
@@ -412,11 +400,8 @@ async def scan_brvm(req: BrvmScanRequest):
 async def get_top_movers():
     """Top hausses et baisses du jour."""
     quotes = await fetch_brvm_quotes()
-    if not quotes:
-        quotes = _mock_brvm_quotes()
-        source = "mock"
-    else:
-        source = "live"
+    source = "live" if quotes else "unavailable"
+    quotes = quotes or []
 
     sorted_q = sorted(quotes, key=lambda x: x["change_pct"], reverse=True)
     return {

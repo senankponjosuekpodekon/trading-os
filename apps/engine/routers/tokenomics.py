@@ -53,27 +53,6 @@ COINGECKO_IDS = {
     "MANA": "decentraland",
 }
 
-# Mock tokenomics data for demo / API-fail fallback
-_TOKENOMICS_MOCK = {
-    "BTC": {"next_unlock_pct": 0.0, "next_unlock_date": None, "top10_holders_pct": 5.5},
-    "ETH": {"next_unlock_pct": 0.0, "next_unlock_date": None, "top10_holders_pct": 28.0},
-    "SOL": {"next_unlock_pct": 4.5, "next_unlock_date": "2026-08-01", "top10_holders_pct": 35.0},
-    "ADA": {"next_unlock_pct": 2.1, "next_unlock_date": "2026-07-25", "top10_holders_pct": 42.0},
-    "DOT": {"next_unlock_pct": 8.0, "next_unlock_date": "2026-07-20", "top10_holders_pct": 60.0},
-    "AVAX": {"next_unlock_pct": 12.0, "next_unlock_date": "2026-07-28", "top10_holders_pct": 55.0},
-    "LINK": {"next_unlock_pct": 1.2, "next_unlock_date": "2026-08-05", "top10_holders_pct": 48.0},
-    "MATIC": {"next_unlock_pct": 22.0, "next_unlock_date": "2026-07-22", "top10_holders_pct": 78.0},
-    "BNB": {"next_unlock_pct": 0.0, "next_unlock_date": None, "top10_holders_pct": 45.0},
-    "XRP": {"next_unlock_pct": 1.5, "next_unlock_date": "2026-08-10", "top10_holders_pct": 65.0},
-    "DOGE": {"next_unlock_pct": 0.0, "next_unlock_date": None, "top10_holders_pct": 52.0},
-    "UNI": {"next_unlock_pct": 16.0, "next_unlock_date": "2026-07-30", "top10_holders_pct": 58.0},
-    "AAVE": {"next_unlock_pct": 3.0, "next_unlock_date": "2026-09-01", "top10_holders_pct": 48.0},
-    "LDO": {"next_unlock_pct": 25.0, "next_unlock_date": "2026-07-18", "top10_holders_pct": 72.0},
-    "ARB": {"next_unlock_pct": 11.0, "next_unlock_date": "2026-08-12", "top10_holders_pct": 66.0},
-    "OP": {"next_unlock_pct": 9.5, "next_unlock_date": "2026-08-02", "top10_holders_pct": 62.0},
-}
-
-
 def _symbol_base(symbol: str) -> str:
     return symbol.split("/")[0]
 
@@ -131,23 +110,19 @@ def _parse_unlock_pct(unlocks: List[dict]) -> tuple[Optional[float], Optional[da
     return total, nearest
 
 
-def _mock_tokenomics(base: str) -> dict:
-    data = _TOKENOMICS_MOCK.get(base, {
-        "next_unlock_pct": 0.0,
-        "next_unlock_date": None,
-        "top10_holders_pct": 50.0,
-    })
+def _unavailable_tokenomics(base: str) -> dict:
+    """Source indisponible : aucune valeur inventée (None = inconnu)."""
     return {
         "symbol": base,
-        "next_unlock_pct": data["next_unlock_pct"],
-        "next_unlock_date": data["next_unlock_date"],
-        "top10_holders_pct": data["top10_holders_pct"],
-        "source": "mock",
+        "next_unlock_pct": None,
+        "next_unlock_date": None,
+        "top10_holders_pct": None,
+        "source": "unavailable",
     }
 
 
 async def fetch_tokenomics(symbol: str) -> dict:
-    """Fetch tokenomics data for a symbol; fallback to mock table if APIs fail.
+    """Fetch tokenomics data for a symbol; retourne source=unavailable si les APIs échouent.
 
     Uses a 30-minute cache to avoid repeated API calls for data that changes
     infrequently (token unlock schedules). A circuit breaker prevents cascading
@@ -167,31 +142,26 @@ async def fetch_tokenomics(symbol: str) -> dict:
         unlocks = await breaker.call(lambda: _fetch_token_unlocks(base))
         next_unlock_pct, next_unlock_date = _parse_unlock_pct(unlocks)
 
-        # CoinGecko coin page for extra metadata
-        cg_data = await _fetch_coingecko_coin(base)
-
-        top10 = None
-        if cg_data and isinstance(cg_data, dict):
-            top10 = None
-
-        if next_unlock_pct is None and top10 is None:
-            result = _mock_tokenomics(base)
+        if not unlocks:
+            # [] = échec de la source OU aucun unlock : indistinguable → inconnu
+            result = _unavailable_tokenomics(base)
         else:
             result = {
                 "symbol": base,
                 "next_unlock_pct": round(next_unlock_pct or 0.0, 3),
                 "next_unlock_date": next_unlock_date.isoformat() if next_unlock_date else None,
-                "top10_holders_pct": round(top10 or _TOKENOMICS_MOCK.get(base, {}).get("top10_holders_pct", 50.0), 2),
-                "source": "api" if unlocks else "mock",
+                "top10_holders_pct": None,  # non fourni par les sources actuelles
+                "source": "api",
             }
     except CircuitBreakerOpen:
-        result = _mock_tokenomics(base)
+        result = _unavailable_tokenomics(base)
     except Exception as exc:
         logger.warning("tokenomics_fetch_failed", symbol=symbol, error=str(exc))
-        result = _mock_tokenomics(base)
+        result = _unavailable_tokenomics(base)
 
-    # Cache the result (even mock data, to avoid retrying every 60s)
-    _tokenomics_cache[base] = (time.monotonic(), result)
+    # Ne jamais mettre en cache une indisponibilité (retente au prochain appel ; le breaker protège la source)
+    if result.get("source") != "unavailable":
+        _tokenomics_cache[base] = (time.monotonic(), result)
     return result
 
 

@@ -10,7 +10,7 @@ import numpy as np
 
 from utils.deriv_symbols import to_wire_symbol
 
-from routers.deriv import _fetch_v75_candles, _mock_candles
+from routers.deriv import _fetch_v75_candles
 
 router = APIRouter()
 
@@ -511,10 +511,10 @@ async def analyze_synthetic_symbol(symbol: str):
         return {"symbol": symbol, "error": "unknown synthetic symbol"}
 
     candles = await _fetch_v75_candles(deriv_sym, count=100)
-    source = "live"
     if not candles:
-        candles = _mock_candles(deriv_sym, count=100)
-        source = "mock"
+        return {"symbol": symbol, "deriv_symbol": deriv_sym, "source": "unavailable",
+                "error": "API Deriv inaccessible"}
+    source = "live"
 
     df = pd.DataFrame(candles, columns=["time", "open", "high", "low", "close"])
     close = df["close"].astype(float)

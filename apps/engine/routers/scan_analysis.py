@@ -2071,8 +2071,8 @@ async def fetch_and_analyze(symbol: str, timeframe: str, htf_regime: Optional[di
             from ml.token_grade import compute_token_grade
             _social_score = 50
             _tokenomics_score = 50
-            if social_context:
-                _social_score = min(100, (social_context.get("galaxy_score", 50)) + 20)
+            if social_context and social_context.get("galaxy_score") is not None:
+                _social_score = min(100, (social_context.get("galaxy_score")) + 20)
             if tokenomics_context:
                 _tokenomics_score = max(0, 100 - tokenomics_context.get("risk_score", 50))
             _tokenomics_penalty = max(0, _tokenomics_score) if _tokenomics_score else None

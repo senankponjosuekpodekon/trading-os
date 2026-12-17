@@ -100,26 +100,6 @@ class BaseAfricaScraper(ABC):
     def is_symbol(self, symbol: str) -> bool:
         return symbol in self.symbols
 
-    def mock_quotes(self) -> List[dict]:
-        """Generate deterministic mock data when scraping fails."""
-        import random
-        random.seed(hash(self.exchange_code) % 2**32)
-        mock = []
-        for sym in self.symbols:
-            base_price = random.uniform(100, 10000)
-            chg_pct = round(random.uniform(-3.5, 4.5), 2)
-            mock.append({
-                "symbol": sym,
-                "name": f"{sym} ({self.exchange_name})",
-                "price": round(base_price, 2),
-                "change": round(base_price * chg_pct / 100, 2),
-                "change_pct": chg_pct,
-                "volume": random.randint(100, 50000),
-                "market": self.exchange_code,
-                "currency": self.currency,
-            })
-        return mock
-
     async def _fetch_yfinance_history(self, symbol: str, period: str) -> list[dict]:
         """Fetch OHLCV from yfinance using the exchange's suffix."""
         try:

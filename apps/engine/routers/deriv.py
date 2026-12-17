@@ -220,29 +220,6 @@ async def _fetch_v75_candles(symbol: str = V75_SYMBOL, count: int = 100) -> list
     return candles
 
 
-def _mock_candles(symbol: str = "R_75", count: int = 100) -> list:
-    """Données simulées pour n'importe quel symbole Deriv si API inaccessible."""
-    info = DERIV_SYMBOLS.get(symbol, DERIV_SYMBOLS["R_75"])
-    np.random.seed(int(time.time()) % 1000)
-    base  = info["base_price"]
-    vol   = info["volatility"]
-    candles = []
-    t = int(time.time()) - count * V75_GRANULARITY
-    for i in range(count):
-        change = np.random.normal(0, vol)
-        open_  = base
-        close  = base + change
-        high   = max(open_, close) + abs(np.random.normal(0, vol * 0.25))
-        low    = min(open_, close) - abs(np.random.normal(0, vol * 0.25))
-        candles.append([t + i * V75_GRANULARITY, open_, high, low, close])
-        base = close
-    return candles
-
-
-def _mock_v75_candles(count: int = 100) -> list:
-    return _mock_candles("R_75", count)
-
-
 # ── Endpoints REST ───────────────────────────────────────────
 @router.get("/deriv/health")
 async def deriv_health():
@@ -254,7 +231,7 @@ async def deriv_health():
         "token_configured": configured,
         "api_live":         api_live,
         "symbol":           V75_SYMBOL,
-        "status":           "ready" if api_live else "mock_mode",
+        "status":           "ready" if api_live else "unavailable",
     }
 
 
@@ -262,10 +239,11 @@ async def deriv_health():
 async def analyze_v75(req: DerivTickRequest):
     """Analyse technique V75 avec stratégie scalp."""
     candles = await _fetch_v75_candles(req.symbol, req.count)
-    source  = "live"
     if not candles:
-        candles = _mock_v75_candles(req.count)
-        source  = "mock"
+        return {"symbol": req.symbol, "source": "unavailable", "signal": "WAIT",
+                "candles": 0, "last_price": None, "error": "API Deriv inaccessible",
+                "timestamp": datetime.now(timezone.utc).isoformat()}
+    source  = "live"
 
     analysis = _v75_scalp_strategy(candles)
     last_candle = candles[-1] if candles else []
@@ -288,10 +266,11 @@ async def scalp_v75(req: DerivScalpRequest):
     d'exécution des synthétiques Deriv est le CFD via MT5 (SL/TP broker).
     """
     candles = await _fetch_v75_candles(req.symbol, 100)
-    source  = "live"
     if not candles:
-        candles = _mock_v75_candles(100)
-        source  = "mock"
+        return {"symbol": req.symbol, "source": "unavailable", "signal": "WAIT",
+                "trade": None, "error": "API Deriv inaccessible",
+                "timestamp": datetime.now(timezone.utc).isoformat()}
+    source  = "live"
 
     analysis = _v75_scalp_strategy(candles)
     signal   = analysis["signal"]
@@ -413,7 +392,7 @@ async def get_latest_tick(symbol: str = V75_SYMBOL):
                 "time":   cached.get("epoch"),
                 "source": "live",
             }
-        return {"symbol": symbol, "price": None, "source": "mock",
+        return {"symbol": symbol, "price": None, "source": "unavailable",
                 "note": "API Deriv inaccessible"}
     # La nouvelle API souscrit implicitement à chaque appel ticks → libérer.
     sub_id = resp.get("subscription", {}).get("id")
@@ -472,10 +451,15 @@ async def multi_analyze(req: MultiAnalyzeRequest):
     """Analyse en parallèle plusieurs indices Deriv synthétiques."""
     async def _analyze_one(symbol: str) -> dict:
         candles = await _fetch_v75_candles(symbol, req.count)
-        source  = "live"
         if not candles:
-            candles = _mock_candles(symbol, req.count)
-            source  = "mock"
+            return {
+                "symbol": symbol,
+                "label": DERIV_SYMBOLS.get(symbol, {}).get("label", symbol),
+                "source": "unavailable", "signal": "WAIT", "last_price": None,
+                "error": "API Deriv inaccessible",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        source  = "live"
         analysis = _v75_scalp_strategy(candles)
         last_price = round(candles[-1][4], 4) if candles else None
         info = DERIV_SYMBOLS.get(symbol, {})
