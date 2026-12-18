@@ -171,6 +171,49 @@ describe('Mt5Connector', () => {
       })).rejects.toThrow(ServiceUnavailableException);
     });
 
+    it('rejects LIMIT while MT5_ALLOW_PENDING is off (default)', async () => {
+      delete process.env.MT5_ALLOW_PENDING;
+      await expect(
+        connector.placeOrder('x', 'y', {
+          symbol: 'EUR/USD', side: 'BUY', type: 'LIMIT', quantity: 10000, price: 1.07, stopPrice: 1.06,
+        }),
+      ).rejects.toThrow(/MT5_ALLOW_PENDING/);
+    });
+
+    it('rejects STOP-type orders', async () => {
+      await expect(
+        connector.placeOrder('x', 'y', {
+          symbol: 'EUR/USD', side: 'BUY', type: 'STOP_LOSS', quantity: 10000, stopPrice: 1.06,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    describe('LIMIT enabled', () => {
+      beforeEach(() => { process.env.MT5_ALLOW_PENDING = '1'; });
+      afterEach(() => { delete process.env.MT5_ALLOW_PENDING; });
+
+      it('requires price and stop loss', async () => {
+        await expect(
+          connector.placeOrder('x', 'y', { symbol: 'EUR/USD', side: 'BUY', type: 'LIMIT', quantity: 10000, price: 1.07 }),
+        ).rejects.toThrow(/price et stopLoss/);
+      });
+
+      it('places a pending order: status NEW, no fill proven', async () => {
+        mockPrelude();
+        mockedAxios.post.mockResolvedValueOnce({ data: { filled: false, pending: true, order: 777, expires_in_min: 60 } });
+        const result = await connector.placeOrder('x', 'y', {
+          symbol: 'EUR/USD', side: 'BUY', type: 'LIMIT', quantity: 10000, price: 1.07, stopPrice: 1.06,
+        });
+        expect(result.status).toBe('NEW');
+        expect(result.executedQty).toBe('0');
+        expect(result.orderId).toBe('777');
+        const body = mockedAxios.post.mock.calls[0][1] as any;
+        expect(body.type).toBe('LIMIT');
+        expect(body.price).toBe(1.07);
+        expect(body.sl).toBe(1.06);
+      });
+    });
+
     it('should reject non-MARKET orders', async () => {
       await expect(
         connector.placeOrder('x', 'y', {

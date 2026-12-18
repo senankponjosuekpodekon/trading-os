@@ -1,7 +1,7 @@
 """
 Advanced on-chain context for crypto assets.
 Layers: exchange netflow, MVRV, developer activity, DeFi TVL / smart-contract activity.
-Most sources require optional API keys; when missing/unreachable we fallback to mock values.
+Most sources require optional API keys; when missing/unreachable the layer is simply absent (no invented values).
 """
 import httpx
 import asyncio
@@ -569,29 +569,35 @@ def advanced_onchain_bonus(
     reasons: list[str] = []
     flags: Dict[str, Any] = {}
 
+    # Symétrie BUY/SELL : chaque couche exprime un effet HAUSSIER net (bull).
+    # Une preuve haussière renforce un BUY et affaiblit un SELL (et inversement),
+    # au lieu de ne jouer que pour les achats.
+    sign = {"BUY": 1, "SELL": -1}.get(signal_direction, 0)
+
+    def add(bull: int, reason: str) -> None:
+        nonlocal bonus
+        if sign == 0:
+            return
+        bonus += sign * bull
+        reasons.append(reason)
+
     netflow = (context or {}).get("exchange_netflow") or {}
     net_1d = netflow.get("netflow_1d")
     if net_1d is not None:
-        if net_1d > 500 and signal_direction == "BUY":
-            bonus -= 10
-            reasons.append(f"On-chain: net exchange inflow {net_1d:.0f} → selling pressure")
-        elif net_1d < -500 and signal_direction == "BUY":
-            bonus += 8
-            reasons.append(f"On-chain: net exchange outflow {net_1d:.0f} → accumulation")
+        if net_1d > 500:
+            add(-10, f"On-chain: net exchange inflow {net_1d:.0f} → selling pressure")
+        elif net_1d < -500:
+            add(8, f"On-chain: net exchange outflow {net_1d:.0f} → accumulation")
 
     mvrv = (context or {}).get("mvrv") or {}
     ratio = mvrv.get("mvrv")
     if ratio is not None:
         if ratio > 3.5:
             flags["mvrv_overvalued"] = True
-            if signal_direction == "BUY":
-                bonus -= 10
-                reasons.append(f"On-chain: MVRV {ratio:.2f} > 3.5 → overvalued")
+            add(-10, f"On-chain: MVRV {ratio:.2f} > 3.5 → overvalued")
         elif ratio < 1.0:
             flags["mvrv_undervalued"] = True
-            if signal_direction == "BUY":
-                bonus += 10
-                reasons.append(f"On-chain: MVRV {ratio:.2f} < 1.0 → undervalued")
+            add(10, f"On-chain: MVRV {ratio:.2f} < 1.0 → undervalued")
 
     dev = (context or {}).get("developer_activity") or {}
     commits_30d = dev.get("commits_30d")
@@ -599,15 +605,11 @@ def advanced_onchain_bonus(
     if commits_30d is not None:
         if commits_30d == 0 and (commits_60d is None or commits_60d == 0):
             flags["zombie_flag"] = True
-            if signal_direction == "BUY":
-                bonus -= 15
-                reasons.append("On-chain: 0 commits in 60d → zombie flag")
+            add(-15, "On-chain: 0 commits in 60d → zombie flag")
         elif commits_30d > 50:
-            bonus += 5
-            reasons.append(f"On-chain: {commits_30d} commits in 30d → active development")
+            add(5, f"On-chain: {commits_30d} commits in 30d → active development")
         if dev.get("latest_release"):
-            bonus += 5
-            reasons.append(f"On-chain: new release {dev['latest_release']}")
+            add(5, f"On-chain: new release {dev['latest_release']}")
 
     tvl = ((context or {}).get("smart_contract_activity") or {}).get("tvl") or {}
     tvl_change = tvl.get("tvl_change_7d_pct")
@@ -615,47 +617,37 @@ def advanced_onchain_bonus(
         # asymmetry: TVL up but price flat/negative
         if tvl_change > 10 and (price_change_7d is None or price_change_7d < 2):
             flags["asymmetry_flag"] = True
-            if signal_direction == "BUY":
-                bonus += 8
-                reasons.append(f"On-chain: TVL +{tvl_change:.1f}% vs flat price → asymmetry")
+            add(8, f"On-chain: TVL +{tvl_change:.1f}% vs flat price → asymmetry")
         elif tvl_change < -10:
-            if signal_direction == "BUY":
-                bonus -= 5
-                reasons.append(f"On-chain: TVL {tvl_change:.1f}% → DeFi outflow")
+            add(-5, f"On-chain: TVL {tvl_change:.1f}% → DeFi outflow")
 
     # Stablecoin flow: inflow to exchanges → buying pressure
     stable = (context or {}).get("stablecoin_flow") or {}
     stable_1d = stable.get("netflow_1d")
-    if stable_1d is not None and signal_direction == "BUY":
+    if stable_1d is not None:
         if stable_1d > 100:
-            bonus += 10
-            reasons.append(f"On-chain: stablecoin inflow +{stable_1d:.0f}M → buying pressure")
+            add(10, f"On-chain: stablecoin inflow +{stable_1d:.0f}M → buying pressure")
         elif stable_1d < -100:
-            bonus -= 5
-            reasons.append(f"On-chain: stablecoin outflow {stable_1d:.0f}M → reduced demand")
+            add(-5, f"On-chain: stablecoin outflow {stable_1d:.0f}M → reduced demand")
 
     # NVT ratio
     nvt = (context or {}).get("nvt") or {}
     nvt_value = nvt.get("nvt")
-    if nvt_value is not None and signal_direction == "BUY":
+    if nvt_value is not None:
         if nvt_value > 150:
-            bonus -= 15
-            reasons.append(f"On-chain: NVT {nvt_value:.0f} > 150 → network overvalued")
+            add(-15, f"On-chain: NVT {nvt_value:.0f} > 150 → network overvalued")
         elif nvt_value < 30:
-            bonus += 8
-            reasons.append(f"On-chain: NVT {nvt_value:.0f} < 30 → possible rebound")
+            add(8, f"On-chain: NVT {nvt_value:.0f} < 30 → possible rebound")
 
     # Whale Alert: large exchange-bound flows
     whale = (context or {}).get("whale_alert") or {}
     whale_in = whale.get("inflow_usd", 0) or 0
     whale_out = whale.get("outflow_usd", 0) or 0
-    if signal_direction == "BUY" and (whale_in or whale_out):
+    if whale_in or whale_out:
         if whale_out > whale_in * 1.5 and whale_out > 50e6:
-            bonus += 8
-            reasons.append(f"On-chain: whale outflow ${whale_out/1e6:.0f}M → accumulation")
+            add(8, f"On-chain: whale outflow ${whale_out/1e6:.0f}M → accumulation")
         elif whale_in > whale_out * 1.5 and whale_in > 50e6:
-            bonus -= 10
-            reasons.append(f"On-chain: whale inflow ${whale_in/1e6:.0f}M → distribution")
+            add(-10, f"On-chain: whale inflow ${whale_in/1e6:.0f}M → distribution")
 
     # Liquidations (Coinalyze)
     liq = (context or {}).get("liquidations") or {}
@@ -663,12 +655,10 @@ def advanced_onchain_bonus(
     short_liq = liq.get("short_liquidations", 0) or 0
     total_liq = long_liq + short_liq
     if total_liq > 0:
-        if short_liq > long_liq * 2 and signal_direction == "BUY":
-            bonus += 8
-            reasons.append(f"On-chain: short liquidations ${short_liq/1e6:.1f}M > long ${long_liq/1e6:.1f}M → short squeeze fuel")
-        elif long_liq > short_liq * 2 and signal_direction == "SELL":
-            bonus += 8
-            reasons.append(f"On-chain: long liquidations ${long_liq/1e6:.1f}M > short ${short_liq/1e6:.1f}M → long squeeze fuel")
+        if short_liq > long_liq * 2:
+            add(8, f"On-chain: short liquidations ${short_liq/1e6:.1f}M > long ${long_liq/1e6:.1f}M → short squeeze fuel")
+        elif long_liq > short_liq * 2:
+            add(-8, f"On-chain: long liquidations ${long_liq/1e6:.1f}M > short ${short_liq/1e6:.1f}M → long squeeze fuel")
         elif total_liq > 100e6:
             flags["large_liquidation_event"] = True
             reasons.append(f"On-chain: ${total_liq/1e6:.0f}M liquidations in 24h → high volatility event")
@@ -677,12 +667,10 @@ def advanced_onchain_bonus(
     ls = (context or {}).get("long_short_ratio") or {}
     ratio = ls.get("long_short_ratio")
     if ratio is not None:
-        if ratio > 2.5 and signal_direction == "SELL":
-            bonus += 10
-            reasons.append(f"On-chain: long/short ratio {ratio:.1f} → overcrowded longs, squeeze risk")
-        elif ratio < 0.4 and signal_direction == "BUY":
-            bonus += 10
-            reasons.append(f"On-chain: long/short ratio {ratio:.1f} → overcrowded shorts, squeeze risk")
+        if ratio > 2.5:
+            add(-10, f"On-chain: long/short ratio {ratio:.1f} → overcrowded longs, squeeze risk")
+        elif ratio < 0.4:
+            add(10, f"On-chain: long/short ratio {ratio:.1f} → overcrowded shorts, squeeze risk")
 
     bonus = max(-25, min(25, bonus))
     return bonus, reasons, flags

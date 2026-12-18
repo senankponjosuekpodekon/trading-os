@@ -79,3 +79,33 @@ def test_apply_dxy_adjustment_below_threshold():
     score, reasons = _apply_dxy_adjustment("EUR/USD", 50, dxy)
     assert score == 50
     assert reasons == []
+
+
+def test_synthetic_dxy_tracks_usd_strength():
+    import numpy as np
+    import pandas as pd
+    from routers.forex_context import synthetic_dxy
+
+    n = 30
+    t = [1_700_000_000_000 + i * 86_400_000 for i in range(n)]
+    up = np.linspace(1.0, 1.1, n)    # USD faiblit si EUR/USD monte
+    flat = np.ones(n)
+
+    def mk(v):
+        return pd.DataFrame({"time": t, "close": v})
+
+    frames = {"EUR/USD": mk(up), "USD/JPY": mk(flat * 150), "GBP/USD": mk(flat * 1.25),
+              "USD/CAD": mk(flat * 1.35), "USD/CHF": mk(flat * 0.9)}
+    dxy = synthetic_dxy(frames)
+    assert dxy is not None and len(dxy) == n
+    assert dxy["close"].iloc[-1] < dxy["close"].iloc[0]   # EUR/USD monte => DXY baisse
+
+
+def test_synthetic_dxy_requires_eurusd_and_enough_pairs():
+    import pandas as pd
+    from routers.forex_context import synthetic_dxy
+
+    t = [1_700_000_000_000 + i * 86_400_000 for i in range(10)]
+    df = pd.DataFrame({"time": t, "close": [1.0] * 10})
+    assert synthetic_dxy({"USD/JPY": df, "USD/CHF": df, "USD/CAD": df, "GBP/USD": df}) is None
+    assert synthetic_dxy({"EUR/USD": df}) is None

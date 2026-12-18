@@ -38,3 +38,10 @@ def test_social_bonus_no_bonus():
     bonus, reasons = social_bonus(ctx, "BUY")
     assert bonus == 0
     assert reasons == []
+
+
+def test_social_bonus_hype_penalizes_sell():
+    ctx = {"galaxy_score": 72, "alt_rank": 12, "social_dominance": 8.0}
+    buy, _ = social_bonus(ctx, "BUY")
+    sell, _ = social_bonus(ctx, "SELL")
+    assert buy > 0 and sell == -buy

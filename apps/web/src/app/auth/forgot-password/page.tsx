@@ -52,16 +52,8 @@ export default function ForgotPasswordPage() {
               <div className="space-y-3">
                 <div className="flex items-center gap-2 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-400 text-sm">
                   <CheckCircle className="w-4 h-4 shrink-0" />
-                  <span>Lien de réinitialisation généré.</span>
+                  <span>Si un compte existe pour cet email, un lien de réinitialisation vient d'être envoyé.</span>
                 </div>
-                {result?.resetUrl && (
-                  <div className="p-3 bg-gray-800 rounded-lg text-xs break-all text-gray-300">
-                    <p className="font-medium text-gray-200 mb-1">Lien :</p>
-                    <a href={result.resetUrl} className="text-emerald-400 hover:underline">
-                      {result.resetUrl}
-                    </a>
-                  </div>
-                )}
               </div>
             )}
 

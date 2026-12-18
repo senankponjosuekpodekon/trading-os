@@ -179,19 +179,26 @@ export class SystemHealthService {
         const silenceH = last
           ? (Date.now() - last.createdAt.getTime()) / 3600000
           : null;
+        // Cause côté moteur : entonnoir du dernier scan (pourquoi NEUTRAL ?).
+        let funnel: unknown = null;
+        try {
+          funnel = await this.engineHttp.get('/scan/funnel', { timeout: 5000 });
+        } catch {
+          funnel = 'engine_unreachable';
+        }
         if (silenceH === null || silenceH > 24) {
           return {
             name: 'signals',
             status: 'critical',
             message: `No signals for ${silenceH === null ? 'unknown' : Math.round(silenceH)}h — pipeline down, investigate providers/crons`,
-            details: { since: sixHoursAgo.toISOString(), lastSignalAt: last?.createdAt },
+            details: { since: sixHoursAgo.toISOString(), lastSignalAt: last?.createdAt, engineFunnel: funnel },
           };
         }
         return {
           name: 'signals',
           status: 'warning',
           message: 'No signals generated in the last 6 hours — check crons and engine',
-          details: { since: sixHoursAgo.toISOString(), lastSignalAt: last?.createdAt ?? null },
+          details: { since: sixHoursAgo.toISOString(), lastSignalAt: last?.createdAt ?? null, engineFunnel: funnel },
         };
       }
       return {

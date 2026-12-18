@@ -653,15 +653,19 @@ async def fetch_binance_klines_unlimited(symbol: str, interval: str, limit: int 
 
 
 # ── Parallel klines fallback ─────────────────────────────────────────
+from routers.crypto_fallback_feeds import fetch_bybit_klines, fetch_okx_klines  # noqa: E402
+
 _PROVIDER_FUNCS = {
     "mt5": fetch_mt5_klines,
     "binance": fetch_binance_klines,
+    "bybit": fetch_bybit_klines,
+    "okx": fetch_okx_klines,
     "deriv": fetch_deriv_klines,
     "twelvedata": fetch_twelvedata_klines,
     "yfinance": fetch_yfinance_klines,
 }
 
-DEFAULT_PROVIDER_ORDER = ["binance", "deriv", "twelvedata", "yfinance"]
+DEFAULT_PROVIDER_ORDER = ["binance", "bybit", "okx", "deriv", "twelvedata", "yfinance"]
 
 
 def _provider_order() -> list[str]:
@@ -683,6 +687,8 @@ def _provider_can_serve(provider: str, symbol: str) -> bool:
         # renvoie None vite si le symbole est absent du compte.
         return bool(os.environ.get("MT5_BRIDGE_TOKEN"))
     if provider == "binance":
+        return symbol in SYMBOL_TO_BINANCE
+    if provider in ("bybit", "okx"):
         return symbol in SYMBOL_TO_BINANCE
     if provider == "deriv":
         return symbol in SYMBOL_TO_DERIV

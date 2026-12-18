@@ -64,6 +64,8 @@ async def fetch_social_metrics(symbol: str) -> dict:
 
 def _unavailable_metrics(base: str) -> dict:
     """Source indisponible : aucune métrique inventée."""
+    from utils.metrics import inc_labeled
+    inc_labeled("source_unavailable", {"source": "lunarcrush"})
     return {
         "symbol": base,
         "galaxy_score": None,
@@ -97,12 +99,14 @@ def social_bonus(metrics: dict, signal_direction: str) -> tuple[int, list[str]]:
     alt_rank = metrics.get("alt_rank", 999) or 999
     dominance = metrics.get("social_dominance", 0) or 0
 
+    # Le buzz social est une preuve HAUSSIÈRE : il renforce un BUY et affaiblit un SELL.
+    sign = {"BUY": 1, "SELL": -1}.get(signal_direction, 0)
     if galaxy > 60 and alt_rank < 20:
-        bonus += 12
-        reasons.append(f"Social: Galaxy Score {galaxy:.0f} + AltRank {alt_rank} trending → momentum {signal_direction}")
+        bonus += sign * 12
+        reasons.append(f"Social: Galaxy Score {galaxy:.0f} + AltRank {alt_rank} trending → momentum haussier vs {signal_direction}")
     elif galaxy > 55 and dominance > 5:
-        bonus += 8
-        reasons.append(f"Social: dominance {dominance:.1f}% + Galaxy {galaxy:.0f} → mild momentum")
+        bonus += sign * 8
+        reasons.append(f"Social: dominance {dominance:.1f}% + Galaxy {galaxy:.0f} → mild momentum haussier vs {signal_direction}")
 
     # FinBERT sentiment enhancement (Phase K integration)
     finbert_label = metrics.get("finbert_label")

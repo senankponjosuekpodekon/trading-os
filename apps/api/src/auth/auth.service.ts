@@ -139,6 +139,10 @@ export class AuthService {
     return { success: true };
   }
 
+  static hashResetToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
   async forgotPassword(email: string) {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) return { queued: true };
@@ -149,7 +153,8 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        passwordResetToken: token,
+        // Haché en base : une fuite de la table ne donne pas de jetons utilisables.
+        passwordResetToken: AuthService.hashResetToken(token),
         passwordResetTokenExpires: expiresAt,
       },
     });
@@ -165,7 +170,7 @@ export class AuthService {
   async resetPassword(token: string, newPassword: string) {
     const user = await this.prisma.user.findFirst({
       where: {
-        passwordResetToken: token,
+        passwordResetToken: AuthService.hashResetToken(token),
         passwordResetTokenExpires: { gt: new Date() },
       },
     });

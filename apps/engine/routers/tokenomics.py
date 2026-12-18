@@ -112,6 +112,8 @@ def _parse_unlock_pct(unlocks: List[dict]) -> tuple[Optional[float], Optional[da
 
 def _unavailable_tokenomics(base: str) -> dict:
     """Source indisponible : aucune valeur inventée (None = inconnu)."""
+    from utils.metrics import inc_labeled
+    inc_labeled("source_unavailable", {"source": "tokenomics"})
     return {
         "symbol": base,
         "next_unlock_pct": None,

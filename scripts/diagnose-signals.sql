@@ -36,3 +36,16 @@ SELECT (SELECT count(*) FROM assets WHERE "isActive") AS actifs_actifs,
 \echo '== 7. Auto-exec : tentatives par statut sur 21 jours'
 SELECT status, count(*) FROM execution_attempts
 WHERE created_at > now() - interval '21 days' GROUP BY 1 ORDER BY 2 DESC;
+
+\echo '== 8. SYMETRIE : performance mesurée par sens et par marché (signal_logs résolus, 90 jours)'
+\echo '   (compare BUY et SELL : nombre, taux de gain, PnL réalisé moyen)'
+SELECT coalesce(market,'?') AS marche, signal_type,
+       count(*) FILTER (WHERE outcome::text IN ('WIN_TP1','WIN_TP2','LOSS_SL'))      AS resolus,
+       round(100.0 * count(*) FILTER (WHERE outcome::text IN ('WIN_TP1','WIN_TP2'))
+             / nullif(count(*) FILTER (WHERE outcome::text IN ('WIN_TP1','WIN_TP2','LOSS_SL')),0), 1) AS pct_gain,
+       round(avg(realized_pnl_pct)::numeric, 3)                                      AS pnl_moyen_pct
+FROM signal_logs WHERE created_at > now() - interval '90 days'
+GROUP BY 1,2 ORDER BY 1,2;
+
+\echo '== 9. Instruments non shortables (un SELL y est rejeté comme ouverture)'
+SELECT venue, shortable, count(*) FROM instrument_profile GROUP BY 1,2 ORDER BY 1,2;

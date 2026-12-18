@@ -119,6 +119,8 @@ async def fetch_bfin_fundamentals(symbol: str) -> BrvmFundamentals:
 
 def _unavailable_fundamentals(symbol: str) -> BrvmFundamentals:
     """Source indisponible : toutes les métriques restent à None (inconnu)."""
+    from utils.metrics import inc_labeled
+    inc_labeled("source_unavailable", {"source": "brvm_fundamentals"})
     return BrvmFundamentals(symbol=symbol, source="unavailable")
 
 

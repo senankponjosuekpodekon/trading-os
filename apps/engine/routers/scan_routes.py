@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+from utils.veto_stats import last_funnel, record_scan
 from typing import Optional
 from collections import defaultdict
 import json
@@ -698,6 +699,11 @@ async def scan_multi(req: ScanRequest):
         await _persist_scan(r, req.timeframe)
         await _try_ingest_signal(r, req.timeframe)
 
+    try:
+        record_scan(results, req.timeframe)
+    except Exception:  # l'observabilité ne doit jamais casser un scan
+        logger.warning("veto_stats_failed")
+
     ws_module.set_latest_signals(results)
 
     elapsed_ms = (time.monotonic() - t0) * 1000
@@ -720,6 +726,12 @@ async def scan_multi(req: ScanRequest):
         "portfolio_risk": portfolio_risk,
         "data_gaps":      data_gaps,
     }
+
+
+@router.get("/funnel")
+async def scan_funnel():
+    """Entonnoir du dernier scan : combien de signaux, et pourquoi les autres sont NEUTRAL."""
+    return last_funnel()
 
 
 @router.get("/history")

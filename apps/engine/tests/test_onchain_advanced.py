@@ -142,3 +142,24 @@ def test_whale_distribution():
     }
     bonus, reasons, flags = advanced_onchain_bonus(ctx, "BUY")
     assert bonus < 0
+
+
+def test_advanced_onchain_bonus_is_symmetric_buy_sell():
+    from routers.onchain_advanced import advanced_onchain_bonus
+    import inspect
+    fn = advanced_onchain_bonus
+    ctx = {
+        "exchange_netflow": {"netflow_1d": -900},          # haussier
+        "mvrv": {"mvrv": 0.8},                            # haussier
+        "stablecoin_flow": {"netflow_1d": 200},           # haussier
+        "long_short_ratio": {"long_short_ratio": 0.3},    # haussier
+    }
+    args = list(inspect.signature(fn).parameters)
+    assert args[:2] == ["context", "signal_direction"]
+    buy, _, _ = fn(ctx, "BUY")
+    sell, _, _ = fn(ctx, "SELL")
+    assert buy > 0 and sell < 0           # même preuve : renforce BUY, pénalise SELL
+    assert buy == -sell                   # symétrie exacte (avant bornage ±25)
+    bear = {"exchange_netflow": {"netflow_1d": 900}, "mvrv": {"mvrv": 4.0}}
+    assert fn(bear, "SELL")[0] > 0 and fn(bear, "BUY")[0] < 0
+    assert fn(ctx, "NEUTRAL")[0] == 0
