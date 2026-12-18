@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
               <div className="space-y-3">
                 <div className="flex items-center gap-2 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-400 text-sm">
                   <CheckCircle className="w-4 h-4 shrink-0" />
-                  <span>Si un compte existe pour cet email, un lien de réinitialisation vient d'être envoyé.</span>
+                  <span>Si un compte existe pour cet email, un lien de réinitialisation vient d&apos;être envoyé.</span>
                 </div>
               </div>
             )}

@@ -23,6 +23,15 @@ def no_network(monkeypatch):
         raise RuntimeError("network down")
 
     monkeypatch.setattr(oa, "_http_get", _fail)
+    # Hermétique même quand le réseau existe (CI) : tout autre client HTTP échoue aussi.
+    import utils.coingecko as cg
+    monkeypatch.setattr(cg, "cg_get", _fail)
+    import httpx
+
+    async def _client_fail(self, *a, **k):
+        raise httpx.ConnectError("network down")
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", _client_fail)
     return oa
 
 
