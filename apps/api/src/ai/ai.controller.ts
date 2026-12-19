@@ -1,5 +1,8 @@
 import { Controller, Post, Get, Body, Param, Query, Request, UseGuards, HttpException, HttpStatus } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { UserRole } from '@prisma/client';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { AiService } from './ai.service';
 import { LlmQuotaService } from './llm-quota.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -112,6 +115,8 @@ export class AiController {
     return this.ai.getDailyPulse(refresh === 'true');
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('ml/train-xgboost')
   trainXgboost(@Body() body: { market?: string; timeframe?: string; limit?: number }) {
     return this.ai.trainXgboost(body.market, body.timeframe, body.limit ?? 2000);

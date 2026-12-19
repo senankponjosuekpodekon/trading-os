@@ -170,7 +170,11 @@ describe('BillingService', () => {
       const result = await service.getActiveSubscription('user-1');
 
       expect(mockPrisma.subscription.findFirst).toHaveBeenCalledWith({
-        where: { userId: 'user-1', status: { in: ['ACTIVE', 'TRIAL'] } },
+        where: {
+          userId: 'user-1',
+          status: { in: ['ACTIVE', 'TRIAL'] },
+          currentPeriodEnd: { gt: expect.any(Date) },   // un essai terminé n'est plus actif
+        },
         orderBy: { createdAt: 'desc' },
         include: { plan: true },
       });
