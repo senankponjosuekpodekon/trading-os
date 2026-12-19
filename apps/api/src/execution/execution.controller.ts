@@ -21,7 +21,7 @@ export class ExecutionController {
   @Post('order')
   @Throttle({ short: { ttl: 1_000, limit: 3 }, medium: { ttl: 10_000, limit: 10 } })
   executeOrder(@Request() req: any, @Body() dto: ExecuteOrderDto) {
-    return this.service.executeOrder(req.user.id, dto);
+    return this.service.executeOrder(req.user.id, dto, { role: req.user.role });
   }
 
   @Post('validate/:connectionId')

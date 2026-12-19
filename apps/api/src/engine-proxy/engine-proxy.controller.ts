@@ -7,7 +7,10 @@ import {
   Param,
   UseGuards,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { EngineHttpService } from '../engine/engine-http.service';
 
 @Controller()
@@ -48,12 +51,12 @@ export class EngineProxyController {
 
   @Get('brvm/reports/symbol/:symbol')
   brvmReportBySymbol(@Param('symbol') symbol: string) {
-    return this.engine.get(`/brvm/reports/symbol/${symbol}`, { timeout: 30_000 });
+    return this.engine.get(`/brvm/reports/symbol/${encodeURIComponent(symbol)}`, { timeout: 30_000 });
   }
 
   @Get('brvm/reports/:slug')
   brvmReportBySlug(@Param('slug') slug: string) {
-    return this.engine.get(`/brvm/reports/${slug}`, { timeout: 30_000 });
+    return this.engine.get(`/brvm/reports/${encodeURIComponent(slug)}`, { timeout: 30_000 });
   }
 
   // ── Deriv ─────────────────────────────────────────────────────────
@@ -75,7 +78,7 @@ export class EngineProxyController {
   // ── Synthetic ─────────────────────────────────────────────────────
   @Get('synthetic/analyze/:symbol')
   syntheticAnalyze(@Param('symbol') symbol: string) {
-    return this.engine.get(`/synthetic/analyze/${symbol}`);
+    return this.engine.get(`/synthetic/analyze/${encodeURIComponent(symbol)}`);
   }
 
   // ── Risk ──────────────────────────────────────────────────────────
@@ -90,6 +93,8 @@ export class EngineProxyController {
     return this.engine.post('/rag/query', body, { timeout: 30_000 });
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('rag/documents')
   ragAddDoc(@Body() body: any) {
     return this.engine.post('/rag/documents', body, { timeout: 30_000 });
@@ -118,6 +123,8 @@ export class EngineProxyController {
     return this.engine.get('/metrics/dashboard/json', { timeout: 5_000 });
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('observability/metrics/reset')
   observabilityMetricsReset() {
     return this.engine.post('/metrics/reset', {});
@@ -157,7 +164,7 @@ export class EngineProxyController {
 
   @Get('africa/history/:symbol')
   africaHistory(@Param('symbol') symbol: string) {
-    return this.engine.get(`/africa/history/${symbol}`);
+    return this.engine.get(`/africa/history/${encodeURIComponent(symbol)}`);
   }
 
   // ── Risk tracking ─────────────────────────────────────────────────
@@ -166,21 +173,29 @@ export class EngineProxyController {
     return this.engine.post('/risk/evaluate', body);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('risk/register-position')
   riskRegisterPosition(@Body() body: any) {
     return this.engine.post('/risk/register-position', body);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('risk/record-trade')
   riskRecordTrade(@Body() body: any) {
     return this.engine.post('/risk/record-trade', body);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('risk/record-daily-return')
   riskRecordDailyReturn(@Body() body: any) {
     return this.engine.post('/risk/record-daily-return', body);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('risk/update-capital')
   riskUpdateCapital(@Body() body: any) {
     return this.engine.post('/risk/update-capital', body);
@@ -192,11 +207,15 @@ export class EngineProxyController {
   }
 
   // ── ML Regime ─────────────────────────────────────────────────────
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('ml/regime/train')
   mlRegimeTrain(@Body() body: any) {
     return this.engine.post('/ml/regime/train', body, { timeout: 120_000 });
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('ml/regime/auto-train')
   mlRegimeAutoTrain(@Body() body: any) {
     return this.engine.post('/ml/regime/auto-train', body, { timeout: 120_000 });
@@ -277,22 +296,22 @@ export class EngineProxyController {
 
   @Get('onchain/context/:symbol')
   onchainContext(@Param('symbol') symbol: string) {
-    return this.engine.get(`/onchain/context/${symbol}`);
+    return this.engine.get(`/onchain/context/${encodeURIComponent(symbol)}`);
   }
 
   @Get('onchain/funding/:symbol')
   onchainFunding(@Param('symbol') symbol: string) {
-    return this.engine.get(`/onchain/funding/${symbol}`);
+    return this.engine.get(`/onchain/funding/${encodeURIComponent(symbol)}`);
   }
 
   @Get('onchain/open-interest/:symbol')
   onchainOpenInterest(@Param('symbol') symbol: string) {
-    return this.engine.get(`/onchain/open-interest/${symbol}`);
+    return this.engine.get(`/onchain/open-interest/${encodeURIComponent(symbol)}`);
   }
 
   @Get('onchain/spot-perp-basis/:symbol')
   onchainSpotPerpBasis(@Param('symbol') symbol: string) {
-    return this.engine.get(`/onchain/spot-perp-basis/${symbol}`);
+    return this.engine.get(`/onchain/spot-perp-basis/${encodeURIComponent(symbol)}`);
   }
 
   @Get('onchain/market-interpretation')
@@ -326,8 +345,9 @@ export class EngineProxyController {
   }
 
   @Get('ml/hidden-gems/model-status')
-  gemModelStatus(@Query('retrain') retrain?: string) {
-    return this.engine.get(`/ml/hidden-gems/model-status`, { params: { retrain } });
+  gemModelStatus() {
+    // `retrain` n'est plus relayé : un simple utilisateur ne doit pas déclencher un entraînement.
+    return this.engine.get(`/ml/hidden-gems/model-status`);
   }
 
   @Get('ml/smart-money/status')
@@ -365,7 +385,7 @@ export class EngineProxyController {
     @Param('chain') chain: string,
     @Param('token_address') tokenAddress: string,
   ) {
-    return this.engine.get(`/dex/token/${chain}/${tokenAddress}`);
+    return this.engine.get(`/dex/token/${encodeURIComponent(chain)}/${encodeURIComponent(tokenAddress)}`);
   }
 
   @Get('dex/risk-check/:chain/:token_address')
@@ -373,13 +393,13 @@ export class EngineProxyController {
     @Param('chain') chain: string,
     @Param('token_address') tokenAddress: string,
   ) {
-    return this.engine.get(`/dex/risk-check/${chain}/${tokenAddress}`);
+    return this.engine.get(`/dex/risk-check/${encodeURIComponent(chain)}/${encodeURIComponent(tokenAddress)}`);
   }
 
   // ── Massive ───────────────────────────────────────────────────────
   @Get('massive/ticker/:ticker')
   massiveTicker(@Param('ticker') ticker: string) {
-    return this.engine.get(`/massive/ticker/${ticker}`, { timeout: 10_000 });
+    return this.engine.get(`/massive/ticker/${encodeURIComponent(ticker)}`, { timeout: 10_000 });
   }
 
   @Get('massive/ohlcv/:ticker')
@@ -392,7 +412,7 @@ export class EngineProxyController {
     @Query('limit') limit = '1000',
   ) {
     return this.engine.get(
-      `/massive/ohlcv/${ticker}`,
+      `/massive/ohlcv/${encodeURIComponent(ticker)}`,
       {
         params: {
           multiplier,

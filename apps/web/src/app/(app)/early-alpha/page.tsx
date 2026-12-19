@@ -1,4 +1,5 @@
 'use client';
+import { safeHref } from '@/lib/safe-url';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -171,7 +172,7 @@ export default function EarlyAlphaPage() {
                   <div className="text-white font-medium flex items-center gap-1">
                     {p.name}
                     {p.url && (
-                      <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">
+                      <a href={safeHref(p.url)} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     )}

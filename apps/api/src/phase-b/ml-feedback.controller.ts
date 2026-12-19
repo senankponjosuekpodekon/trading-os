@@ -1,5 +1,8 @@
 import { Body, Controller, Get, Param, Post, Request, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { UserRole } from '@prisma/client';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { MlFeedbackService, FeedbackStats, RecalculateAllResult, FeedbackSummary } from './ml-feedback.service';
 import { CreateSignalFeedbackDto } from './dto/signal-feedback.dto';
 
@@ -23,6 +26,8 @@ export class MlFeedbackController {
     return this.mlFeedbackService.computeSignalStats(signalId);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('signal/:signalId/recalculate')
   async recalculate(@Param('signalId') signalId: string): Promise<FeedbackStats> {
     return this.mlFeedbackService.updateSignalQuality(signalId);
@@ -33,6 +38,8 @@ export class MlFeedbackController {
     return this.mlFeedbackService.getLeaderboard();
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @Post('recalculate-all')
   async recalculateAll(): Promise<RecalculateAllResult> {
     return this.mlFeedbackService.recalculateAll();

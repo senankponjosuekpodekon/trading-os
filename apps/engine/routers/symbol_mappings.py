@@ -117,12 +117,12 @@ TF_TO_YF_PERIOD: dict = {
 }
 
 TF_TO_TD: dict = {
-    "1m": "1min", "5m": "5min", "15m": "15min",
+    "1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min",
     "1h": "1h",   "4h": "4h",   "1d": "1day",
 }
 
 TF_TO_DERIV_GRANULARITY: dict = {
-    "1m": 60, "5m": 300, "15m": 900,
+    "1m": 60, "5m": 300, "15m": 900, "30m": 1800,
     "1h": 3600, "4h": 14400, "1d": 86400,
 }
 
@@ -130,12 +130,13 @@ TF_TO_MS: dict[str, int] = {
     "1m":    60_000,
     "5m":   300_000,
     "15m":  900_000,
+    "30m": 1_800_000,
     "1h":  3_600_000,
     "4h": 14_400_000,
     "1d": 86_400_000,
 }
 
-TF_MAP = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d"}
+TF_MAP = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1h", "4h": "4h", "1d": "1d"}
 
 # ── API keys ──
 TWELVE_DATA_API_KEY = config.settings.twelve_data_api_key

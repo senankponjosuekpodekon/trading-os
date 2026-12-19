@@ -76,9 +76,13 @@ export class BacktestController {
   }
 
   @Get('jobs/:id')
-  async getJob(@Param('id') id: string) {
+  async getJob(@Request() req: any, @Param('id') id: string) {
     const job = await this.backtestQueue.getJob(id);
-    if (!job) {
+    // Les ids BullMQ sont séquentiels : sans contrôle de propriétaire, n'importe quel
+    // utilisateur lirait les backtests (stratégies, paramètres) des autres. Même réponse
+    // pour « inexistant » et « pas à vous » : pas d'oracle d'existence.
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role);
+    if (!job || (!isAdmin && job.data?.userId !== req.user?.id)) {
       return { status: 'not_found' };
     }
     const state = await job.getState();

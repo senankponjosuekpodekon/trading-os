@@ -74,7 +74,8 @@ class TestBollinger:
 
 
 # ── Tests Deriv stratégie ─────────────────────────────────────
-from routers.deriv import _v75_scalp_strategy, _mock_v75_candles
+from routers.deriv import _v75_scalp_strategy
+from tests.fixtures.brvm_quotes import sample_random_walk_candles as _mock_v75_candles
 
 
 class TestV75Strategy:
@@ -121,7 +122,8 @@ class TestV75Strategy:
 
 
 # ── Tests BRVM mock data ──────────────────────────────────────
-from routers.brvm import _mock_brvm_quotes, _analyze_brvm_signal, TOP_SYMBOLS
+from routers.brvm import _analyze_brvm_signal, TOP_SYMBOLS
+from tests.fixtures.brvm_quotes import sample_brvm_quotes as _mock_brvm_quotes
 
 
 class TestBrvm:
@@ -155,7 +157,7 @@ class TestBrvm:
 
 
 # ── Tests LLM prompts ─────────────────────────────────────────
-from routers.llm import _build_signal_prompt, _mock_response, ExplainRequest
+from routers.llm import _build_signal_prompt, _unavailable_response, ExplainRequest
 
 
 class TestLlm:
@@ -179,14 +181,11 @@ class TestLlm:
         assert 'RSI' in prompt or 'rsi' in prompt.lower()
         assert 'MACD' in prompt or 'macd' in prompt.lower()
 
-    def test_mock_buy_response(self):
-        r = _mock_response('signal BUY test')
-        assert 'BUY' in r or 'hausse' in r.lower()
+    def test_unavailable_response_has_no_fake_analysis(self):
+        r = _unavailable_response()
+        assert 'indisponible' in r.lower()
+        assert 'EMA' not in r and 'MACD' not in r  # aucune analyse inventée
 
-    def test_mock_sell_response(self):
-        r = _mock_response('signal SELL test')
-        assert 'SELL' in r or 'baissi' in r.lower()
-
-    def test_mock_error_includes_message(self):
-        r = _mock_response('signal test', error='API key invalid')
-        assert 'API key invalid' in r or 'OPENAI_API_KEY' in r
+    def test_unavailable_response_includes_error(self):
+        r = _unavailable_response('API key invalid')
+        assert 'API key invalid' in r

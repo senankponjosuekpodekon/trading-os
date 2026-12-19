@@ -83,19 +83,19 @@ def load_settings() -> Settings:
     if not settings.news_api_key:
         print("[WARN] NEWS_API_KEY absent — le sentiment NewsAPI sera désactivé.", file=sys.stderr)
     if not settings.openai_api_key and settings.llm_provider == "openai":
-        print("[WARN] OPENAI_API_KEY absent — fallback vers mock LLM.", file=sys.stderr)
+        print("[WARN] OPENAI_API_KEY absent — analyses IA indisponibles.", file=sys.stderr)
     if not settings.twelve_data_api_key:
-        print("[WARN] TWELVE_DATA_API_KEY absent — les données Forex seront mockées.", file=sys.stderr)
+        print("[WARN] TWELVE_DATA_API_KEY absent — les données Forex seront indisponibles (aucune donnée inventée).", file=sys.stderr)
     if not settings.sentry_dsn:
         print("[WARN] SENTRY_DSN_ENGINE absent — aucune remontée d'erreurs moteur.", file=sys.stderr)
     if not settings.fmp_api_key:
         print("[WARN] FMP_API_KEY absent — les données fondamentales seront désactivées.", file=sys.stderr)
     if not settings.coinalyze_api_key:
-        print("[WARN] COINALYZE_API_KEY absent — liquidations/OI/funding seront mockées.", file=sys.stderr)
+        print("[WARN] COINALYZE_API_KEY absent — liquidations/OI/funding indisponibles (non vérifié).", file=sys.stderr)
     if not settings.etherscan_api_key:
         print("[WARN] ETHERSCAN_API_KEY absent — données on-chain ETH limitées.", file=sys.stderr)
     if not settings.lunarcrush_api_key:
-        print("[WARN] LUNARCRUSH_API_KEY absent — sentiment social sera mocké.", file=sys.stderr)
+        print("[WARN] LUNARCRUSH_API_KEY absent — sentiment social indisponible (non vérifié).", file=sys.stderr)
     if not settings.massive_api_key:
         print("[WARN] MASSIVE_API_KEY absent — les données Massive seront désactivées.", file=sys.stderr)
 

@@ -70,8 +70,15 @@ export class BillingService {
   }
 
   async getActiveSubscription(userId: string) {
+    // Un essai / abonnement dont la période est terminée n'est plus actif :
+    // sans ce filtre le trial de 14 jours durait indéfiniment.
+    const now = new Date();
     return this.prisma.subscription.findFirst({
-      where: { userId, status: { in: ['ACTIVE', 'TRIAL'] } },
+      where: {
+        userId,
+        status: { in: ['ACTIVE', 'TRIAL'] },
+        currentPeriodEnd: { gt: now },
+      },
       orderBy: { createdAt: 'desc' },
       include: { plan: true },
     });

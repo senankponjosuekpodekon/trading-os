@@ -173,6 +173,27 @@ export class PositionsService {
     const asset = await this.prisma.asset.findUnique({ where: { symbol: dto.assetSymbol } });
     if (!asset) throw new NotFoundException(`Asset ${dto.assetSymbol} not found`);
 
+    // Cohérence des niveaux avec le sens (un SL du mauvais côté est refusé).
+    const isBuy = dto.direction === 'BUY';
+    if (dto.stopLoss != null && (isBuy ? dto.stopLoss >= dto.entryPrice : dto.stopLoss <= dto.entryPrice)) {
+      throw new BadRequestException('INVALID_STOP: stop-loss du mauvais côté du prix d\'entrée');
+    }
+    for (const tp of [dto.takeProfit, dto.takeProfit2, dto.takeProfit3]) {
+      if (tp != null && (isBuy ? tp <= dto.entryPrice : tp >= dto.entryPrice)) {
+        throw new BadRequestException('INVALID_TP: take-profit du mauvais côté du prix d\'entrée');
+      }
+    }
+
+    // Le prix d'entrée client est borné au prix marché serveur (±5 %).
+    const marketPrice = await this.fetchLivePrice(asset.symbol).catch(() => null);
+    if (marketPrice) {
+      if (Math.abs(dto.entryPrice - marketPrice) / marketPrice > 0.05) {
+        throw new BadRequestException(`entryPrice ${dto.entryPrice} s'écarte de plus de 5% du prix marché (${marketPrice})`);
+      }
+    } else if ((portfolio as any).type === 'LIVE') {
+      throw new BadRequestException('Prix marché indisponible : ouverture LIVE refusée');
+    }
+
     const cost = dto.entryPrice * dto.quantity;
     const capital = parseFloat(portfolio.currentCapital.toString());
     if (cost > capital) throw new BadRequestException('Insufficient capital');
@@ -190,19 +211,28 @@ export class PositionsService {
       }
     }
 
-    const duplicate = await this.prisma.position.findFirst({
-      where: {
-        portfolioId: dto.portfolioId,
-        assetId: asset.id,
-        status: { in: ['OPEN', 'PARTIAL', 'PARTIAL_2'] },
-      },
-    });
-    if (duplicate) throw new ConflictException('DUPLICATE_POSITION');
-
     // Phase G — Cross-position correlation risk
     await this.crossRisk.checkCorrelationRisk(dto.portfolioId, asset.symbol, dto.direction as 'BUY' | 'SELL');
 
     const position = await this.rlsTransaction(async (tx) => {
+      // Sérialise les ouvertures concurrentes sur (portefeuille, actif) : le
+      // contrôle de doublon et de capital se fait DANS la transaction.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dto.portfolioId + ':' + asset.id}))`;
+      const duplicate = await tx.position.findFirst({
+        where: {
+          portfolioId: dto.portfolioId,
+          assetId: asset.id,
+          status: { in: ['OPEN', 'PARTIAL', 'PARTIAL_2'] },
+        },
+        select: { id: true },
+      });
+      if (duplicate) throw new ConflictException('DUPLICATE_POSITION');
+      // Débit conditionnel atomique : échoue si le capital a baissé entre-temps.
+      const debited = await tx.portfolio.updateMany({
+        where: { id: dto.portfolioId, currentCapital: { gte: cost } },
+        data: { currentCapital: { decrement: cost } },
+      });
+      if (debited.count === 0) throw new BadRequestException('Insufficient capital');
       const created = await tx.position.create({
         data: {
           portfolioId: dto.portfolioId,
@@ -223,10 +253,7 @@ export class PositionsService {
         },
         include: { asset: { select: { symbol: true, name: true } } },
       });
-      const updated = await tx.portfolio.update({
-        where: { id: dto.portfolioId },
-        data: { currentCapital: { decrement: cost } },
-      });
+      const updated = await tx.portfolio.findUnique({ where: { id: dto.portfolioId } });
       try {
         await tx.$executeRaw`
           INSERT INTO account_ledger
@@ -308,6 +335,17 @@ export class PositionsService {
     });
     if (!position) throw new NotFoundException('Position not found or already closed');
 
+    // Le prix de sortie fourni par le client est borné au prix marché serveur.
+    // Sans prix marché : refusé pour un portefeuille LIVE (clôture non vérifiable).
+    const marketPrice = await this.fetchLivePrice(position.asset.symbol).catch(() => null);
+    if (marketPrice) {
+      if (Math.abs(exitPrice - marketPrice) / marketPrice > 0.02) {
+        throw new BadRequestException(`exitPrice ${exitPrice} s'écarte de plus de 2% du prix marché (${marketPrice})`);
+      }
+    } else if (position.portfolio.type === 'LIVE') {
+      throw new BadRequestException('Prix marché indisponible : clôture LIVE refusée');
+    }
+
     const entry  = parseFloat(position.entryPrice.toString());
     const qty    = parseFloat(position.quantity.toString());
     const originalQty = position.originalQuantity
@@ -324,7 +362,9 @@ export class PositionsService {
       : (entry - exitPrice) * qty;
     const pnl = realizedPartial + realizedSecondPartial + pnlOnRemaining;
     const pnlPct = originalQty > 0 ? ((pnl / (entry * originalQty)) * 100) : 0;
-    const proceeds = exitPrice * qty;
+    // Capital : l'ouverture débite entry×qty quel que soit le sens → on rend
+    // entry×qty + pnl (BUY: exit×qty ; SELL: entry×qty + (entry−exit)×qty).
+    const proceeds = entry * qty + pnlOnRemaining;
 
     await this.rlsTransaction(async (tx) => {
       // Garde atomique : un concurrent (watcher, trailing sync) peut avoir

@@ -1,5 +1,6 @@
 'use client';
 
+import { DataSourceBadge } from '@/components/ui/DataSourceBadge';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -77,7 +78,7 @@ function TokenomicsWidget() {
           {data.slice(0, 3).map((t) => (
             <div key={t.assetSymbol} className="flex justify-between text-sm">
               <span className="text-white font-medium">{t.assetSymbol}
-                {t.source === 'mock' && <span className="ml-1.5 text-[10px] text-amber-400 border border-amber-400/30 rounded px-1">mock</span>}
+                <DataSourceBadge source={t.source} />
               </span>
               <span className="text-gray-400">
                 Unlock: {t.nextUnlockPct != null ? `${t.nextUnlockPct}%` : '—'} · Top10: {t.top10HoldersPct != null ? `${t.top10HoldersPct}%` : '—'}
@@ -110,7 +111,7 @@ function SocialWidget() {
           {data.slice(0, 3).map((s) => (
             <div key={s.assetSymbol} className="flex justify-between text-sm">
               <span className="text-white">{s.assetSymbol}
-                {s.source === 'mock' && <span className="ml-1.5 text-[10px] text-amber-400 border border-amber-400/30 rounded px-1">mock</span>}
+                <DataSourceBadge source={s.source} />
               </span>
               <span className="text-gray-400">
                 Galaxy {(s.galaxyScore ?? 0).toFixed(0)} · AltRank {(s.altRank ?? 0)}

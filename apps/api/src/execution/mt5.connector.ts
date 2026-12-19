@@ -44,12 +44,20 @@ export class Mt5Connector implements ExchangeConnector {
   async placeOrder(_login: string, _password: string, params: OrderParams): Promise<OrderResult> {
     const symbol = await this.resolveSymbol(params.symbol);
 
-    if (params.type !== 'MARKET') {
-      // Le bridge fait du TRADE_ACTION_DEAL (marché). Ordres LIMIT/STOP
-      // pendants = TRADE_ACTION_PENDING — pas encore exposé par le bridge.
+    const isLimit = params.type === 'LIMIT';
+    if (params.type !== 'MARKET' && !isLimit) {
       throw new BadRequestException(
-        `MT5: seuls les ordres MARKET sont supportés (type=${params.type}).`
+        `MT5: seuls les ordres MARKET et LIMIT sont supportés (type=${params.type}).`
       );
+    }
+    // LIMIT = ordre en attente côté broker : opt-in (API ET bridge), SL et prix obligatoires.
+    if (isLimit) {
+      if (process.env.MT5_ALLOW_PENDING !== '1') {
+        throw new BadRequestException('MT5: ordres LIMIT désactivés (MT5_ALLOW_PENDING=1 requis).');
+      }
+      if (!params.price || params.price <= 0 || !params.stopPrice) {
+        throw new BadRequestException('MT5: un ordre LIMIT exige price et stopLoss.');
+      }
     }
 
     // 1. Specs broker réelles — fail-closed : pas de sizing sans contrat.
@@ -76,6 +84,11 @@ export class Mt5Connector implements ExchangeConnector {
     }
 
     const body: any = { symbol, side: params.side, volume };
+    if (isLimit) {
+      body.type = 'LIMIT';
+      body.price = params.price;
+      body.expiration_min = parseInt(process.env.MT5_LIMIT_EXPIRATION_MIN ?? '60', 10);
+    }
     if (params.clientTag) body.comment = params.clientTag;
     if (sl) body.sl = sl;
     if (tp) body.tp = tp;
@@ -90,6 +103,23 @@ export class Mt5Connector implements ExchangeConnector {
       const d = res.data;
       if (d.error) {
         throw new BadRequestException(`MT5: ${d.error}`);
+      }
+
+      if (isLimit) {
+        // Ordre posé, pas exécuté : aucun fill prouvé (quantité 0) → la position
+        // reste PENDING jusqu'à confirmation par la réconciliation.
+        return {
+          orderId: String(d.order ?? `mt5-${Date.now()}`),
+          symbol: params.symbol,
+          side: params.side,
+          type: params.type,
+          status: 'NEW',
+          executedQty: '0',
+          avgPrice: '0',
+          transactTime: Date.now(),
+          exchange: ExchangeName.MT5,
+          raw: { mt5_order: d.order, mt5_symbol: symbol, lots: volume, pending: true, expires_in_min: d.expires_in_min },
+        };
       }
 
       const ticket = d.order || d.deal || `mt5-${Date.now()}`;

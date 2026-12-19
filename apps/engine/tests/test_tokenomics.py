@@ -8,17 +8,22 @@ from datetime import datetime, timezone, timedelta
 from routers.tokenomics import (
     tokenomics_penalty,
     _parse_unlock_pct,
-    _mock_tokenomics,
+    _unavailable_tokenomics,
 )
 
 
-def test_mock_tokenomics_returns_dict():
-    res = _mock_tokenomics("BTC")
-    assert isinstance(res, dict)
-    assert "next_unlock_pct" in res
-    assert "top10_holders_pct" in res
+def test_unavailable_tokenomics_has_no_invented_values():
+    res = _unavailable_tokenomics("BTC")
     assert res["symbol"] == "BTC"
-    assert res["source"] == "mock"
+    assert res["source"] == "unavailable"
+    assert res["next_unlock_pct"] is None
+    assert res["top10_holders_pct"] is None
+
+
+def test_unavailable_tokenomics_gives_no_penalty():
+    penalty, reasons, flags = tokenomics_penalty(_unavailable_tokenomics("BTC"), "BUY")
+    assert penalty == 0
+    assert not flags.get("danger_flag")
 
 
 def test_tokenomics_danger_flag():

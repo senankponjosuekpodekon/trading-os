@@ -27,13 +27,20 @@ export class EncryptionService {
         } else {
           const salt = this.config.get<string>('ENCRYPTION_SALT');
           if (!salt) {
-            this.logger.warn('ENCRYPTION_SALT not set — using random salt (encrypted values will not be decryptable after restart). Set ENCRYPTION_SALT for production.');
-            this.key = scryptSync(raw, randomBytes(16), 32);
+            if (process.env.NODE_ENV === 'production') {
+              // Fail-closed : un sel aléatoire rendrait les identifiants broker
+              // indéchiffrables après redémarrage. Pas de clé = pas de chiffrement.
+              this.logger.error('ENCRYPTION_SALT missing in production — encryption disabled (fail-closed). Set ENCRYPTION_SALT or use a 64-hex ENCRYPTION_KEY.');
+              this.key = null;
+            } else {
+              this.logger.warn('ENCRYPTION_SALT not set — using random salt (dev only; values will not be decryptable after restart).');
+              this.key = scryptSync(raw, randomBytes(16), 32);
+            }
           } else {
             this.key = scryptSync(raw, salt, 32);
           }
         }
-        if (this.key.length !== 32) {
+        if (this.key && this.key.length !== 32) {
           this.logger.error('ENCRYPTION_KEY must resolve to exactly 32 bytes');
           this.key = null;
         }

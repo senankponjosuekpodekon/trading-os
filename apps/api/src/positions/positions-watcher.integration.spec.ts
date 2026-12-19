@@ -30,7 +30,9 @@ describe('openPosition → watcher → closePosition flow', () => {
   const prismaMock: any = {
     portfolio: {
       findFirst: jest.fn().mockResolvedValue(portfolio),
+      findUnique: jest.fn().mockResolvedValue(portfolio),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     asset: {
       findUnique: jest.fn().mockResolvedValue(asset),

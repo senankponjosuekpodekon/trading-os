@@ -2,7 +2,7 @@
 Forex macro context — DXY momentum + economic calendar macro risk.
 Used by scan.py for FOREX assets only.
 """
-from datetime import datetime, timezone
+import asyncio
 from typing import Optional
 import httpx
 import pandas as pd
@@ -17,10 +17,50 @@ _dxy_cache: dict = {"df": None, "ts": 0.0}
 _DXY_CACHE_TTL = 3600  # 1h
 
 
-async def fetch_dxy_daily(limit: int = 30) -> Optional[pd.DataFrame]:
-    """Fetch DXY daily candles from Twelve Data. Returns DataFrame with close column."""
-    if not TWELVE_DATA_API_KEY:
+# Poids ICE du DXY (hors SEK, non mappé : exposants renormalisés — seul le
+# mouvement relatif compte pour le momentum).
+_DXY_WEIGHTS = {"EUR/USD": -0.576, "USD/JPY": 0.136, "GBP/USD": -0.119,
+                "USD/CAD": 0.091, "USD/CHF": 0.036}
+
+
+def synthetic_dxy(frames: dict) -> Optional[pd.DataFrame]:
+    """DXY synthétique depuis les clôtures daily des paires (aucune clé API).
+
+    frames = {"EUR/USD": df, ...} avec colonnes time (ms) et close. Exige
+    EUR/USD + au moins 3 paires, aligne par date, renormalise les exposants.
+    """
+    import numpy as np
+    series = {}
+    for sym, df in frames.items():
+        if sym in _DXY_WEIGHTS and df is not None and len(df) and "close" in df and "time" in df:
+            idx = pd.to_datetime(df["time"].astype("int64"), unit="ms").dt.normalize()
+            series[sym] = pd.Series(df["close"].astype(float).values, index=idx).groupby(level=0).last()
+    if "EUR/USD" not in series or len(series) < 4:
         return None
+    joined = pd.concat(series, axis=1, join="inner").dropna()
+    if len(joined) < 6:
+        return None
+    total = sum(abs(_DXY_WEIGHTS[c]) for c in joined.columns)
+    log_idx = sum((_DXY_WEIGHTS[c] / total) * np.log(joined[c]) for c in joined.columns)
+    out = pd.DataFrame({"datetime": joined.index, "close": 100 * np.exp(log_idx - log_idx.iloc[0])}).reset_index(drop=True)
+    return out
+
+
+async def _fetch_dxy_from_pairs(limit: int = 30) -> Optional[pd.DataFrame]:
+    from routers.scan_fetchers import fetch_klines_fallback
+    syms = list(_DXY_WEIGHTS)
+    dfs = await asyncio.gather(
+        *[fetch_klines_fallback(s, "1d", limit=limit, timeout=10.0) for s in syms],
+        return_exceptions=True,
+    )
+    frames = {s: d for s, d in zip(syms, dfs) if d is not None and not isinstance(d, Exception)}
+    return synthetic_dxy(frames)
+
+
+async def fetch_dxy_daily(limit: int = 30) -> Optional[pd.DataFrame]:
+    """DXY quotidien : Twelve Data si une clé existe, sinon DXY calculé depuis les paires forex."""
+    if not TWELVE_DATA_API_KEY:
+        return await _fetch_dxy_from_pairs(limit)
 
     url = "https://api.twelvedata.com/time_series"
     params = {
@@ -47,17 +87,6 @@ async def fetch_dxy_daily(limit: int = 30) -> Optional[pd.DataFrame]:
         return None
 
 
-def _mock_dxy_df(limit: int = 30) -> pd.DataFrame:
-    """Generate a plausible DXY daily series when API is unavailable."""
-    import numpy as np
-    np.random.seed(42)
-    base = 103.0
-    returns = np.random.normal(0.0, 0.003, size=limit)
-    closes = base * np.exp(np.cumsum(returns))
-    dates = pd.date_range(end=datetime.now(timezone.utc).date(), periods=limit, freq="D")
-    return pd.DataFrame({"datetime": dates, "close": closes})
-
-
 def _dxy_momentum(df: pd.DataFrame, days: int = 5) -> dict:
     """Compute 5-day momentum and 20-day trend for DXY."""
     if len(df) < days + 1:
@@ -75,20 +104,26 @@ def _dxy_momentum(df: pd.DataFrame, days: int = 5) -> dict:
 
 
 async def get_dxy_momentum(days: int = 5) -> dict:
-    """Get DXY momentum with caching. Falls back to mock."""
+    """DXY momentum. Source réelle uniquement : "live", "cache" (dernière valeur
+    réelle de moins de 24 h) ou "unavailable" (aucun ajustement, jamais de données inventées)."""
     from time import monotonic
     now = monotonic()
+    source = "live"
     if _dxy_cache["df"] is None or (now - _dxy_cache["ts"]) > _DXY_CACHE_TTL:
         df = await fetch_dxy_daily(limit=max(30, days + 10))
-        source = "live"
-        if df is None:
-            df = _mock_dxy_df(limit=30)
-            source = "mock"
-        _dxy_cache["df"] = df
-        _dxy_cache["ts"] = now
+        if df is not None:
+            _dxy_cache["df"] = df
+            _dxy_cache["ts"] = now
+        elif _dxy_cache["df"] is not None and (now - _dxy_cache["ts"]) <= 86400:
+            df = _dxy_cache["df"]
+            source = "cache"
+        else:
+            from utils.metrics import inc_labeled
+            inc_labeled("source_unavailable", {"source": "dxy"})
+            return {"current": None, "momentum_5d": 0.0, "trend_20d": 0.0,
+                    "source": "unavailable"}
     else:
         df = _dxy_cache["df"]
-        source = "live" if _dxy_cache["ts"] > 0 else "mock"
 
     momentum = _dxy_momentum(df, days=days)
     momentum["source"] = source
@@ -102,6 +137,8 @@ def _apply_dxy_adjustment(symbol: str, score: float, dxy: dict) -> tuple[float, 
     - USD/JPY, USD/CHF, USD/CAD : stronger DXY → stronger pair
     """
     reasons = []
+    if dxy.get("source") == "unavailable":
+        return score, ["DXY indisponible — aucun ajustement appliqué"]
     momentum = dxy.get("momentum_5d", 0.0)
     threshold = 0.005  # 0.5% over 5 days
 

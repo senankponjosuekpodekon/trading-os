@@ -36,6 +36,8 @@ def test_fetch_klines_fallback_returns_first_successful():
 
     with patch('routers.scan_fetchers._PROVIDER_FUNCS', {
         "binance": binance,
+        "bybit": AsyncMock(side_effect=_slow),
+        "okx": AsyncMock(side_effect=_slow),
         "deriv": deriv,
         "twelvedata": twelvedata,
         "yfinance": yfinance,
@@ -51,6 +53,8 @@ def test_fetch_klines_fallback_returns_first_successful():
 def test_fetch_klines_fallback_returns_none_when_all_fail():
     with patch('routers.scan_fetchers._PROVIDER_FUNCS', {
         "binance": AsyncMock(return_value=None),
+        "bybit": AsyncMock(return_value=None),
+        "okx": AsyncMock(return_value=None),
         "deriv": AsyncMock(return_value=None),
         "twelvedata": AsyncMock(return_value=None),
         "yfinance": AsyncMock(return_value=None),

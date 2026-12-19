@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, PrismaSystemService } from '../prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { CronConfigService } from '../admin/cron-config.service';
 import { exec } from 'child_process';
@@ -14,6 +14,7 @@ export class ReportsService {
 
   constructor(
     private prisma: PrismaService,
+    private systemPrisma: PrismaSystemService,
     private config: ConfigService,
     private cronConfig: CronConfigService,
   ) {}
@@ -126,10 +127,11 @@ export class ReportsService {
           timeframe: true, strategyName: true, scannedAt: true,
         },
       }),
-      this.prisma.portfolio.aggregate({ _sum: { currentCapital: true } }),
+      // Cron sans contexte utilisateur : client système (le client RLS renverrait 0)
+      this.systemPrisma.portfolio.aggregate({ _sum: { currentCapital: true } }),
       this.prisma.user.count(),
       this.prisma.strategy.count({ where: { isActive: true } }),
-      this.prisma.position.findMany({
+      this.systemPrisma.position.findMany({
         where: { status: 'OPEN' },
         select: {
           direction: true, entryPrice: true,

@@ -44,6 +44,9 @@ ALLOWED = {s.strip() for s in
            os.getenv("MT5_ALLOWED_SYMBOLS", "").split(",") if s.strip()}
 MAX_VOLUME = float(os.getenv("MT5_MAX_VOLUME", "1.0"))
 MAX_ORDERS_MIN = int(os.getenv("MT5_MAX_ORDERS_MIN", "10"))
+# Ordres LIMIT en attente : DÉSACTIVÉS par défaut (opt-in explicite, tester en démo).
+ALLOW_PENDING = os.getenv("MT5_ALLOW_PENDING", "0") == "1"
+MAX_PENDING_MIN = int(os.getenv("MT5_MAX_PENDING_MIN", "1440"))
 _order_ts: list[float] = []
 
 # La lib MetaTrader5 n'est PAS thread-safe : Flask étant threaded par
@@ -585,6 +588,26 @@ def order():
     if not 0 < volume <= MAX_VOLUME:
         return jsonify({"error": "volume_out_of_range"}), 400
 
+    order_type = str(b.get("type") or "MARKET").upper()
+    if order_type not in ("MARKET", "LIMIT"):
+        return jsonify({"error": "bad_type", "detail": "MARKET|LIMIT"}), 400
+    limit_price = None
+    expiration_min = 0
+    if order_type == "LIMIT":
+        if not ALLOW_PENDING:
+            return jsonify({"error": "pending_disabled",
+                            "detail": "MT5_ALLOW_PENDING=1 requis"}), 403
+        try:
+            limit_price = float(b["price"])
+            expiration_min = int(b.get("expiration_min") or 60)
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"error": "bad_request", "detail": "LIMIT: {price, expiration_min}"}), 400
+        if limit_price <= 0 or not 1 <= expiration_min <= MAX_PENDING_MIN:
+            return jsonify({"error": "bad_limit_params"}), 400
+        # SL obligatoire sur un ordre en attente : jamais de position sans stop.
+        if not b.get("sl"):
+            return jsonify({"error": "sl_required"}), 400
+
     try:
         with _locked():
             if not mt5.symbol_select(symbol, True):
@@ -596,6 +619,34 @@ def order():
                                 "detail": "pas de cotation live — marché "
                                           "fermé ou terminal non connecté"}), 503
             price = tick.ask if side == "BUY" else tick.bid
+
+            if order_type == "LIMIT":
+                # BUY LIMIT sous l'ask, SELL LIMIT au-dessus du bid, sinon c'est un ordre marché déguisé.
+                if (side == "BUY" and limit_price >= tick.ask) or (side == "SELL" and limit_price <= tick.bid):
+                    return jsonify({"error": "limit_price_not_passive",
+                                    "ask": tick.ask, "bid": tick.bid}), 400
+                req = {
+                    "action": mt5.TRADE_ACTION_PENDING, "symbol": symbol,
+                    "volume": volume,
+                    "type": mt5.ORDER_TYPE_BUY_LIMIT if side == "BUY" else mt5.ORDER_TYPE_SELL_LIMIT,
+                    "price": limit_price, "magic": 20261118,
+                    "comment": str(b.get("comment") or "trading-os")[:31],
+                    "type_time": mt5.ORDER_TIME_SPECIFIED,
+                    "expiration": int(time.time()) + expiration_min * 60,
+                    "type_filling": mt5.ORDER_FILLING_RETURN,
+                    "sl": float(b["sl"]),
+                }
+                if b.get("tp"):
+                    req["tp"] = float(b["tp"])
+                res = mt5.order_send(req)
+                if res is None:
+                    return jsonify({"error": "order_send_none", "last_error": mt5.last_error()}), 502
+                if res.retcode != mt5.TRADE_RETCODE_PLACED:
+                    return jsonify({"error": "order_rejected", "retcode": res.retcode,
+                                    "comment": res.comment}), 502
+                return {"filled": False, "pending": True, "order": res.order,
+                        "price": limit_price, "volume": volume,
+                        "expires_in_min": expiration_min}
 
             req = {
                 "action": mt5.TRADE_ACTION_DEAL, "symbol": symbol,
@@ -626,6 +677,31 @@ def order():
                         "comment": res.comment}), 502
     return {"filled": True, "price": res.price, "deal": res.deal,
             "order": res.order, "volume": res.volume}
+
+
+@app.post("/cancel")
+def cancel_pending():
+    """Annule un ordre en attente posé par trading-os (magic obligatoire)."""
+    b = request.get_json(force=True, silent=True) or {}
+    try:
+        ticket = int(b["order"])
+        magic = int(b["magic"])
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "bad_request", "detail": "{order, magic}"}), 400
+    try:
+        with _locked():
+            orders = mt5.orders_get(ticket=ticket) or []
+            if not orders:
+                return jsonify({"error": "order_not_found"}), 404
+            if orders[0].magic != magic:
+                return jsonify({"error": "magic_mismatch"}), 403
+            res = mt5.order_send({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket})
+    except _Mt5Busy:
+        return _busy()
+    if res is None or res.retcode != mt5.TRADE_RETCODE_DONE:
+        return jsonify({"error": "cancel_rejected",
+                        "retcode": getattr(res, "retcode", None)}), 502
+    return {"cancelled": True, "order": ticket}
 
 
 @app.post("/close")

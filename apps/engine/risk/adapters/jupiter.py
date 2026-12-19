@@ -25,6 +25,41 @@ _USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 _QUOTE = "https://quote-api.jup.ag/v6"
 
 
+class SwapUnconfirmed(RuntimeError):
+    """Transaction envoyée mais non confirmée à temps : statut inconnu —
+    ne JAMAIS traiter comme un échec (risque de double achat)."""
+
+    def __init__(self, signature: str, detail: str = ""):
+        super().__init__(f"swap {signature} non confirmé {detail}".strip())
+        self.signature = signature
+
+
+async def _confirm_signature(client, rpc: str, sig: str,
+                             timeout_s: float = 45.0) -> None:
+    """Attend la confirmation on-chain (commitment confirmed). Lève
+    RuntimeError si la tx a échoué, SwapUnconfirmed si le délai expire."""
+    import asyncio
+    import time as _t
+    deadline = _t.monotonic() + timeout_s
+    while _t.monotonic() < deadline:
+        try:
+            r = (await client.post(rpc, json={
+                "jsonrpc": "2.0", "id": 1, "method": "getSignatureStatuses",
+                "params": [[sig], {"searchTransactionHistory": True}]})).json()
+            st = ((r.get("result") or {}).get("value") or [None])[0]
+            if st:
+                if st.get("err"):
+                    raise RuntimeError(f"swap {sig} failed on-chain: {st['err']}")
+                if st.get("confirmationStatus") in ("confirmed", "finalized"):
+                    return
+        except RuntimeError:
+            raise
+        except Exception:
+            pass  # erreur RPC transitoire → on réessaie jusqu'au délai
+        await asyncio.sleep(2)
+    raise SwapUnconfirmed(sig, "dans le délai")
+
+
 class JupiterAdapter(VenueAdapter):
     venue = "GEM"
 
@@ -80,6 +115,15 @@ class JupiterAdapter(VenueAdapter):
                 "amount": lamports, "slippageBps": slippage})).json()
             if "outAmount" not in q:
                 raise RuntimeError(f"jupiter quote failed: {q}")
+            # Price impact borné (V6 : fraction décimale → %)
+            max_impact = float(os.getenv("GEM_MAX_PRICE_IMPACT_PCT", "3"))
+            try:
+                impact_pct = float(q.get("priceImpactPct") or 0) * 100
+            except (TypeError, ValueError):
+                raise RuntimeError("priceImpactPct illisible — swap refusé") from None
+            if impact_pct > max_impact:
+                raise RuntimeError(
+                    f"price impact {impact_pct:.2f}% > {max_impact}% — swap refusé")
             s = (await c.post(f"{_QUOTE}/swap", json={
                 "quoteResponse": q,
                 "userPublicKey": str(self._keypair.pubkey()),
@@ -97,6 +141,8 @@ class JupiterAdapter(VenueAdapter):
             sig = res.get("result")
             if not sig:
                 raise RuntimeError(f"rpc send failed: {res}")
+            # FILLED seulement après confirmation on-chain.
+            await _confirm_signature(c, self._rpc, sig)
             return {"price": price or 0.0, "order_id": sig,
                     "out_amount": q["outAmount"],
                     "price_impact_pct": q.get("priceImpactPct")}

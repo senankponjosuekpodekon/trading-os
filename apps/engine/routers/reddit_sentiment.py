@@ -213,7 +213,7 @@ async def aggregate_social_sentiment(
             "engagement": rd.get("engagement", {}),
         }
 
-    if isinstance(lc, dict):
+    if isinstance(lc, dict) and lc.get("galaxy_score") is not None:
         galaxy = lc.get("galaxy_score", 50)
         lc_score = (galaxy - 50) / 50  # normalize 0-100 to -1..1
         scores.append(lc_score)

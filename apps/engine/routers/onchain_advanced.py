@@ -1,11 +1,10 @@
 """
 Advanced on-chain context for crypto assets.
 Layers: exchange netflow, MVRV, developer activity, DeFi TVL / smart-contract activity.
-Most sources require optional API keys; when missing/unreachable we fallback to mock values.
+Most sources require optional API keys; when missing/unreachable the layer is simply absent (no invented values).
 """
 import httpx
 import asyncio
-import random
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 
@@ -102,7 +101,7 @@ async def fetch_exchange_netflow(symbol: str) -> Optional[dict]:
     base = _symbol_base(symbol)
     ca_sym = COINALYZE_SYMBOLS.get(base)
     if not COINALYZE_API_KEY or not ca_sym:
-        return _mock_netflow(base)
+        return None
 
     import time as _time
     now = int(_time.time())
@@ -114,10 +113,10 @@ async def fetch_exchange_netflow(symbol: str) -> Optional[dict]:
             params={"symbols": ca_sym, "interval": "daily", "from": str(from_), "to": str(now)},
         )
         if not isinstance(data, list) or not data:
-            return _mock_netflow(base)
+            return None
         history = data[0].get("history", []) if isinstance(data[0], dict) else []
         if len(history) < 2:
-            return _mock_netflow(base)
+            return None
         oi_now = float(history[-1].get("c", 0))
         oi_1d_ago = float(history[-2].get("c", 0))
         oi_7d_ago = float(history[0].get("c", 0))
@@ -130,18 +129,7 @@ async def fetch_exchange_netflow(symbol: str) -> Optional[dict]:
             "source": "coinalyze",
         }
     except Exception:
-        return _mock_netflow(base)
-
-
-def _mock_netflow(base: str) -> dict:
-    # random but deterministic-ish inflow/outflow
-    rng = random.Random(hash(base) % 10000)
-    return {
-        "symbol": base,
-        "netflow_1d": round(rng.uniform(-1000, 1000), 2),
-        "netflow_7d": round(rng.uniform(-5000, 5000), 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── MVRV Ratio (CoinGecko market-cap / realized-cap proxy) ───────
@@ -154,7 +142,7 @@ async def fetch_mvrv(symbol: str) -> Optional[dict]:
     base = _symbol_base(symbol)
     cg_id = COINGECKO_IDS.get(base)
     if not cg_id:
-        return _mock_mvrv(base)
+        return None
 
     try:
         from utils.coingecko import cg_get
@@ -171,7 +159,7 @@ async def fetch_mvrv(symbol: str) -> Optional[dict]:
         circulating = md.get("circulating_supply", 0) or 0
 
         if market_cap <= 0 or fdv <= 0:
-            return _mock_mvrv(base)
+            return None
 
         mvrv_proxy = market_cap / fdv
 
@@ -193,17 +181,7 @@ async def fetch_mvrv(symbol: str) -> Optional[dict]:
             "source": "coingecko-proxy",
         }
     except Exception:
-        return _mock_mvrv(base)
-
-
-def _mock_mvrv(base: str) -> dict:
-    rng = random.Random(hash(base) % 10000)
-    return {
-        "symbol": base,
-        "mvrv": round(rng.uniform(1.0, 3.0), 3),
-        "mvrv_30d_avg": round(rng.uniform(1.5, 2.5), 3),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Developer Activity ───────────────────────────────────────────
@@ -218,7 +196,7 @@ async def fetch_developer_activity(symbol: str) -> Optional[dict]:
     try:
         data = await _http_get(url, headers={"Accept": "application/vnd.github.v3+json"})
         if not isinstance(data, list) or not data:
-            return _mock_dev_activity(base)
+            return None
         # last 4 weeks ~ 30 days, last 8 weeks ~ 60 days
         commits_30d = sum(sum(w.get("days", [])) for w in data[-4:])
         commits_60d = sum(sum(w.get("days", [])) for w in data[-8:])
@@ -242,20 +220,7 @@ async def fetch_developer_activity(symbol: str) -> Optional[dict]:
             "source": "github",
         }
     except Exception:
-        return _mock_dev_activity(base)
-
-
-def _mock_dev_activity(base: str) -> Optional[dict]:
-    rng = random.Random(hash(base) % 10000)
-    commits_30d = rng.randint(5, 200)
-    return {
-        "symbol": base,
-        "commits_30d": commits_30d,
-        "commits_60d": commits_30d + rng.randint(0, 100),
-        "latest_release": None,
-        "latest_release_date": None,
-        "source": "mock",
-    }
+        return None
 
 
 # ── Smart Contract Activity / TVL ────────────────────────────────
@@ -280,20 +245,7 @@ async def fetch_defi_tvl(symbol: str) -> Optional[dict]:
             "source": "defillama",
         }
     except Exception:
-        return _mock_tvl(base)
-
-
-def _mock_tvl(base: str) -> Optional[dict]:
-    rng = random.Random(hash(base) % 10000)
-    tvl = rng.uniform(1e9, 50e9)
-    change = rng.uniform(-10, 10)
-    return {
-        "symbol": base,
-        "tvl": round(tvl, 2),
-        "tvl_7d_ago": round(tvl / (1 + change / 100), 2),
-        "tvl_change_7d_pct": round(change, 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Stablecoin Flow (DefiLlama stablecoins API — free) ───────────
@@ -306,7 +258,7 @@ async def fetch_stablecoin_flow(symbol: str) -> Optional[dict]:
     try:
         data = await _http_get(f"{DEFILLAMA_STABLE}/stablecoincharts/all")
         if not isinstance(data, list) or len(data) < 2:
-            return _mock_stablecoin_flow()
+            return None
         latest = data[-1]
         prev_1d = data[-2] if len(data) >= 2 else latest
         prev_7d = data[-8] if len(data) >= 8 else data[0]
@@ -325,17 +277,7 @@ async def fetch_stablecoin_flow(symbol: str) -> Optional[dict]:
             "source": "defillama",
         }
     except Exception:
-        return _mock_stablecoin_flow()
-
-
-def _mock_stablecoin_flow() -> dict:
-    rng = random.Random(42)
-    return {
-        "symbol": "USDT/global",
-        "netflow_1d": round(rng.uniform(-500, 500), 2),
-        "netflow_7d": round(rng.uniform(-2000, 2000), 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── NVT Ratio (CoinGecko market_cap / volume proxy) ──────────────
@@ -348,7 +290,7 @@ async def fetch_nvt(symbol: str) -> Optional[dict]:
     base = _symbol_base(symbol)
     cg_id = COINGECKO_IDS.get(base)
     if not cg_id:
-        return _mock_nvt(base)
+        return None
 
     try:
         from utils.coingecko import cg_get
@@ -361,7 +303,7 @@ async def fetch_nvt(symbol: str) -> Optional[dict]:
         volume_24h = md.get("total_volume", {}).get("usd", 0) or 0
 
         if market_cap <= 0 or volume_24h <= 0:
-            return _mock_nvt(base)
+            return None
 
         # NVT = market_cap / daily_volume (simplified — annualized would be *365)
         # Using daily ratio as a proxy: higher = overvalued, lower = active network
@@ -374,17 +316,7 @@ async def fetch_nvt(symbol: str) -> Optional[dict]:
             "source": "coingecko-proxy",
         }
     except Exception:
-        return _mock_nvt(base)
-
-
-def _mock_nvt(base: str) -> dict:
-    rng = random.Random(hash(base) % 10000)
-    return {
-        "symbol": base,
-        "nvt": round(rng.uniform(40, 120), 2),
-        "nvt_30d_avg": round(rng.uniform(50, 100), 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Whale Alert proxy ─────────────────────────────────────────────
@@ -395,7 +327,7 @@ async def fetch_whale_alert(symbol: str, min_value_usd: float = 10_000_000) -> O
     """
     base = _symbol_base(symbol)
     if not WHALE_ALERT_API_KEY or base not in ("BTC", "ETH"):
-        return _mock_whale_alert(base)
+        return None
 
     try:
         # last ~1h window
@@ -436,21 +368,7 @@ async def fetch_whale_alert(symbol: str, min_value_usd: float = 10_000_000) -> O
             "source": "whale-alert",
         }
     except Exception:
-        return _mock_whale_alert(base)
-
-
-def _mock_whale_alert(base: str) -> dict:
-    rng = random.Random(hash(base) % 10000)
-    inflow = rng.uniform(10e6, 50e6)
-    outflow = rng.uniform(10e6, 50e6)
-    return {
-        "symbol": base,
-        "count": rng.randint(0, 20),
-        "inflow_usd": round(inflow, 2),
-        "outflow_usd": round(outflow, 2),
-        "net_usd": round(outflow - inflow, 2),
-        "source": "mock",
-    }
+        return None
 
 
 # ── Liquidations (Coinalyze — free, 40 req/min) ─────────────────
@@ -599,7 +517,7 @@ async def fetch_smart_contract_activity(symbol: str) -> Optional[dict]:
         "tx_count_24h": tx_count_24h,
         "volume_24h": volume_24h,
         "tvl": tvl,
-        "source": "geckoterminal" if dau else ("defillama" if tvl else "mock"),
+        "source": "geckoterminal" if dau else ("defillama" if tvl else "unavailable"),
     }
 
 
@@ -651,29 +569,35 @@ def advanced_onchain_bonus(
     reasons: list[str] = []
     flags: Dict[str, Any] = {}
 
+    # Symétrie BUY/SELL : chaque couche exprime un effet HAUSSIER net (bull).
+    # Une preuve haussière renforce un BUY et affaiblit un SELL (et inversement),
+    # au lieu de ne jouer que pour les achats.
+    sign = {"BUY": 1, "SELL": -1}.get(signal_direction, 0)
+
+    def add(bull: int, reason: str) -> None:
+        nonlocal bonus
+        if sign == 0:
+            return
+        bonus += sign * bull
+        reasons.append(reason)
+
     netflow = (context or {}).get("exchange_netflow") or {}
     net_1d = netflow.get("netflow_1d")
     if net_1d is not None:
-        if net_1d > 500 and signal_direction == "BUY":
-            bonus -= 10
-            reasons.append(f"On-chain: net exchange inflow {net_1d:.0f} → selling pressure")
-        elif net_1d < -500 and signal_direction == "BUY":
-            bonus += 8
-            reasons.append(f"On-chain: net exchange outflow {net_1d:.0f} → accumulation")
+        if net_1d > 500:
+            add(-10, f"On-chain: net exchange inflow {net_1d:.0f} → selling pressure")
+        elif net_1d < -500:
+            add(8, f"On-chain: net exchange outflow {net_1d:.0f} → accumulation")
 
     mvrv = (context or {}).get("mvrv") or {}
     ratio = mvrv.get("mvrv")
     if ratio is not None:
         if ratio > 3.5:
             flags["mvrv_overvalued"] = True
-            if signal_direction == "BUY":
-                bonus -= 10
-                reasons.append(f"On-chain: MVRV {ratio:.2f} > 3.5 → overvalued")
+            add(-10, f"On-chain: MVRV {ratio:.2f} > 3.5 → overvalued")
         elif ratio < 1.0:
             flags["mvrv_undervalued"] = True
-            if signal_direction == "BUY":
-                bonus += 10
-                reasons.append(f"On-chain: MVRV {ratio:.2f} < 1.0 → undervalued")
+            add(10, f"On-chain: MVRV {ratio:.2f} < 1.0 → undervalued")
 
     dev = (context or {}).get("developer_activity") or {}
     commits_30d = dev.get("commits_30d")
@@ -681,15 +605,11 @@ def advanced_onchain_bonus(
     if commits_30d is not None:
         if commits_30d == 0 and (commits_60d is None or commits_60d == 0):
             flags["zombie_flag"] = True
-            if signal_direction == "BUY":
-                bonus -= 15
-                reasons.append("On-chain: 0 commits in 60d → zombie flag")
+            add(-15, "On-chain: 0 commits in 60d → zombie flag")
         elif commits_30d > 50:
-            bonus += 5
-            reasons.append(f"On-chain: {commits_30d} commits in 30d → active development")
+            add(5, f"On-chain: {commits_30d} commits in 30d → active development")
         if dev.get("latest_release"):
-            bonus += 5
-            reasons.append(f"On-chain: new release {dev['latest_release']}")
+            add(5, f"On-chain: new release {dev['latest_release']}")
 
     tvl = ((context or {}).get("smart_contract_activity") or {}).get("tvl") or {}
     tvl_change = tvl.get("tvl_change_7d_pct")
@@ -697,47 +617,37 @@ def advanced_onchain_bonus(
         # asymmetry: TVL up but price flat/negative
         if tvl_change > 10 and (price_change_7d is None or price_change_7d < 2):
             flags["asymmetry_flag"] = True
-            if signal_direction == "BUY":
-                bonus += 8
-                reasons.append(f"On-chain: TVL +{tvl_change:.1f}% vs flat price → asymmetry")
+            add(8, f"On-chain: TVL +{tvl_change:.1f}% vs flat price → asymmetry")
         elif tvl_change < -10:
-            if signal_direction == "BUY":
-                bonus -= 5
-                reasons.append(f"On-chain: TVL {tvl_change:.1f}% → DeFi outflow")
+            add(-5, f"On-chain: TVL {tvl_change:.1f}% → DeFi outflow")
 
     # Stablecoin flow: inflow to exchanges → buying pressure
     stable = (context or {}).get("stablecoin_flow") or {}
     stable_1d = stable.get("netflow_1d")
-    if stable_1d is not None and signal_direction == "BUY":
+    if stable_1d is not None:
         if stable_1d > 100:
-            bonus += 10
-            reasons.append(f"On-chain: stablecoin inflow +{stable_1d:.0f}M → buying pressure")
+            add(10, f"On-chain: stablecoin inflow +{stable_1d:.0f}M → buying pressure")
         elif stable_1d < -100:
-            bonus -= 5
-            reasons.append(f"On-chain: stablecoin outflow {stable_1d:.0f}M → reduced demand")
+            add(-5, f"On-chain: stablecoin outflow {stable_1d:.0f}M → reduced demand")
 
     # NVT ratio
     nvt = (context or {}).get("nvt") or {}
     nvt_value = nvt.get("nvt")
-    if nvt_value is not None and signal_direction == "BUY":
+    if nvt_value is not None:
         if nvt_value > 150:
-            bonus -= 15
-            reasons.append(f"On-chain: NVT {nvt_value:.0f} > 150 → network overvalued")
+            add(-15, f"On-chain: NVT {nvt_value:.0f} > 150 → network overvalued")
         elif nvt_value < 30:
-            bonus += 8
-            reasons.append(f"On-chain: NVT {nvt_value:.0f} < 30 → possible rebound")
+            add(8, f"On-chain: NVT {nvt_value:.0f} < 30 → possible rebound")
 
     # Whale Alert: large exchange-bound flows
     whale = (context or {}).get("whale_alert") or {}
     whale_in = whale.get("inflow_usd", 0) or 0
     whale_out = whale.get("outflow_usd", 0) or 0
-    if signal_direction == "BUY" and (whale_in or whale_out):
+    if whale_in or whale_out:
         if whale_out > whale_in * 1.5 and whale_out > 50e6:
-            bonus += 8
-            reasons.append(f"On-chain: whale outflow ${whale_out/1e6:.0f}M → accumulation")
+            add(8, f"On-chain: whale outflow ${whale_out/1e6:.0f}M → accumulation")
         elif whale_in > whale_out * 1.5 and whale_in > 50e6:
-            bonus -= 10
-            reasons.append(f"On-chain: whale inflow ${whale_in/1e6:.0f}M → distribution")
+            add(-10, f"On-chain: whale inflow ${whale_in/1e6:.0f}M → distribution")
 
     # Liquidations (Coinalyze)
     liq = (context or {}).get("liquidations") or {}
@@ -745,12 +655,10 @@ def advanced_onchain_bonus(
     short_liq = liq.get("short_liquidations", 0) or 0
     total_liq = long_liq + short_liq
     if total_liq > 0:
-        if short_liq > long_liq * 2 and signal_direction == "BUY":
-            bonus += 8
-            reasons.append(f"On-chain: short liquidations ${short_liq/1e6:.1f}M > long ${long_liq/1e6:.1f}M → short squeeze fuel")
-        elif long_liq > short_liq * 2 and signal_direction == "SELL":
-            bonus += 8
-            reasons.append(f"On-chain: long liquidations ${long_liq/1e6:.1f}M > short ${short_liq/1e6:.1f}M → long squeeze fuel")
+        if short_liq > long_liq * 2:
+            add(8, f"On-chain: short liquidations ${short_liq/1e6:.1f}M > long ${long_liq/1e6:.1f}M → short squeeze fuel")
+        elif long_liq > short_liq * 2:
+            add(-8, f"On-chain: long liquidations ${long_liq/1e6:.1f}M > short ${short_liq/1e6:.1f}M → long squeeze fuel")
         elif total_liq > 100e6:
             flags["large_liquidation_event"] = True
             reasons.append(f"On-chain: ${total_liq/1e6:.0f}M liquidations in 24h → high volatility event")
@@ -759,12 +667,10 @@ def advanced_onchain_bonus(
     ls = (context or {}).get("long_short_ratio") or {}
     ratio = ls.get("long_short_ratio")
     if ratio is not None:
-        if ratio > 2.5 and signal_direction == "SELL":
-            bonus += 10
-            reasons.append(f"On-chain: long/short ratio {ratio:.1f} → overcrowded longs, squeeze risk")
-        elif ratio < 0.4 and signal_direction == "BUY":
-            bonus += 10
-            reasons.append(f"On-chain: long/short ratio {ratio:.1f} → overcrowded shorts, squeeze risk")
+        if ratio > 2.5:
+            add(-10, f"On-chain: long/short ratio {ratio:.1f} → overcrowded longs, squeeze risk")
+        elif ratio < 0.4:
+            add(10, f"On-chain: long/short ratio {ratio:.1f} → overcrowded shorts, squeeze risk")
 
     bonus = max(-25, min(25, bonus))
     return bonus, reasons, flags

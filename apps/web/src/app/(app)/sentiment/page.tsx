@@ -1,4 +1,6 @@
 'use client';
+import { safeHref } from '@/lib/safe-url';
+import { isUnavailableSource } from '@/components/ui/DataSourceBadge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Youtube, MessageCircle, Twitter, RefreshCw, TrendingUp, TrendingDown, Minus, ThumbsUp, Eye, Newspaper, Gauge } from 'lucide-react';
@@ -188,9 +190,9 @@ export default function SentimentPage() {
             {/* Source info */}
             <div className="flex items-center gap-4 text-xs text-gray-500">
               <span>Source: {data.source || 'unknown'}</span>
-              {data.source === 'mock' && (
+              {isUnavailableSource(data.source) && (
                 <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                  Données simulées — provider indisponible
+                  Provider indisponible — aucune donnée affichée
                 </span>
               )}
               <span>{data[itemKey]?.length || 0} items</span>
@@ -229,7 +231,7 @@ export default function SentimentPage() {
                     </div>
                     {(item.url || item.permalink) && (
                       <a
-                        href={item.url || item.permalink}
+                        href={safeHref(item.url || item.permalink)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-blue-400 hover:text-blue-300 mt-2 inline-block"
@@ -265,7 +267,7 @@ export default function SentimentPage() {
                     </div>
                   </div>
                   {item.url && (
-                    <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:text-blue-300 shrink-0">→</a>
+                    <a href={safeHref(item.url)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:text-blue-300 shrink-0">→</a>
                   )}
                 </div>
               ))}

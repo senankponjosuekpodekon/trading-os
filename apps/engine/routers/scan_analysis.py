@@ -1403,7 +1403,12 @@ def analyze_candles(
                 rr = None
                 reasons.append(f"[RISK BLOCKED] {'; '.join(risk_assessment.reasons)}")
         except Exception as _e:
+            # Fail-closed : sans évaluation du risque, aucun signal directionnel.
             logger.warning("risk_engine.evaluate failed", error=str(_e))
+            signal = "NEUTRAL"
+            confidence = 0
+            sl = tp1 = tp2 = rr = None
+            reasons.append("[RISK UNAVAILABLE] évaluation du risque en échec")
 
     # ── Phase 0++: Risk level computation ──
     _final_mcap_tier = market_cap_tier or get_market_cap_tier_sync(symbol, asset_type)
@@ -2066,8 +2071,8 @@ async def fetch_and_analyze(symbol: str, timeframe: str, htf_regime: Optional[di
             from ml.token_grade import compute_token_grade
             _social_score = 50
             _tokenomics_score = 50
-            if social_context:
-                _social_score = min(100, (social_context.get("galaxy_score", 50)) + 20)
+            if social_context and social_context.get("galaxy_score") is not None:
+                _social_score = min(100, (social_context.get("galaxy_score")) + 20)
             if tokenomics_context:
                 _tokenomics_score = max(0, 100 - tokenomics_context.get("risk_score", 50))
             _tokenomics_penalty = max(0, _tokenomics_score) if _tokenomics_score else None

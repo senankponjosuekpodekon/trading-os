@@ -328,6 +328,13 @@ async def fetch_mt5_klines(symbol: str, interval: str, limit: int = 300) -> Opti
             }
             for c in candles_raw[-limit:]
         ])
+        # Écarter la bougie en formation (comme le chemin Binance) : les
+        # indicateurs et le détecteur de choc exigent des bougies clôturées.
+        # Horodatage MT5 en secondes ; MT5_SERVER_UTC_OFFSET_S corrige un
+        # serveur dont l'heure n'est pas UTC.
+        offset_s = int(os.getenv("MT5_SERVER_UTC_OFFSET_S", "0"))
+        if len(df) > 1 and int(df["time"].iloc[-1]) + tf_seconds > int(time.time()) + offset_s:
+            df = df.iloc[:-1].reset_index(drop=True)
         _klines_cache[cache_key] = (time.monotonic(), df)
         df.attrs["provider"] = "mt5"
         logger.info("mt5_klines", symbol=deriv_sym, interval=interval, rows=len(df))
@@ -646,15 +653,19 @@ async def fetch_binance_klines_unlimited(symbol: str, interval: str, limit: int 
 
 
 # ── Parallel klines fallback ─────────────────────────────────────────
+from routers.crypto_fallback_feeds import fetch_bybit_klines, fetch_okx_klines  # noqa: E402
+
 _PROVIDER_FUNCS = {
     "mt5": fetch_mt5_klines,
     "binance": fetch_binance_klines,
+    "bybit": fetch_bybit_klines,
+    "okx": fetch_okx_klines,
     "deriv": fetch_deriv_klines,
     "twelvedata": fetch_twelvedata_klines,
     "yfinance": fetch_yfinance_klines,
 }
 
-DEFAULT_PROVIDER_ORDER = ["binance", "deriv", "twelvedata", "yfinance"]
+DEFAULT_PROVIDER_ORDER = ["binance", "bybit", "okx", "deriv", "twelvedata", "yfinance"]
 
 
 def _provider_order() -> list[str]:
@@ -676,6 +687,8 @@ def _provider_can_serve(provider: str, symbol: str) -> bool:
         # renvoie None vite si le symbole est absent du compte.
         return bool(os.environ.get("MT5_BRIDGE_TOKEN"))
     if provider == "binance":
+        return symbol in SYMBOL_TO_BINANCE
+    if provider in ("bybit", "okx"):
         return symbol in SYMBOL_TO_BINANCE
     if provider == "deriv":
         return symbol in SYMBOL_TO_DERIV

@@ -14,11 +14,31 @@ import { NextRequest, NextResponse } from 'next/server';
 // sert de défense en profondeur complémentaire (bloque le chargement de scripts
 // externes non listés, le clickjacking, l'exfiltration vers des origines non
 // whitelistées, l'injection d'<object>/<embed>).
+// Routes publiques (le reste exige une session quand AUTH_GUARD_ENABLED=1).
+const PUBLIC_PREFIXES = ['/auth', '/maintenance', '/_next', '/api', '/favicon', '/manifest', '/sw.js', '/icons'];
+
+function isPublic(pathname: string): boolean {
+  return pathname === '/' || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
 export function middleware(request: NextRequest) {
+  // Garde de routes côté serveur (défense en profondeur, OPT-IN) : sans cookie de
+  // session on redirige avant même de servir la page. Désactivé par défaut car il
+  // suppose que les cookies httpOnly de l'API sont visibles sur l'origine du web
+  // (même domaine) — à activer après vérification.
+  if (process.env.AUTH_GUARD_ENABLED === '1' && !isPublic(request.nextUrl.pathname)) {
+    const hasSession =
+      request.cookies.has('access_token') || request.cookies.has('refresh_token');
+    if (!hasSession) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/auth/login';
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+  }
+
   // Origines externes auxquelles le navigateur a besoin de se connecter
   // (fetch/XHR/WebSocket) — dérivées des mêmes variables d'env que le reste de l'app.
-  const WIDGET_ORIGIN = 'https://bot-int-git-dev-senankponjosuekpodekons-projects.vercel.app';
-  const VERCEL_ORIGIN = 'https://vercel.com';
 
   const connectSrc = [
     "'self'",
@@ -30,20 +50,18 @@ export function middleware(request: NextRequest) {
     'https://*.sentry.io',
     'https://*.ingest.sentry.io',
     'https://*.ingest.us.sentry.io',
-    WIDGET_ORIGIN,
-    VERCEL_ORIGIN,
   ]
     .filter(Boolean)
     .join(' ');
 
   const cspHeader = `
     default-src 'self';
-    script-src 'self' 'unsafe-inline' ${WIDGET_ORIGIN} ${VERCEL_ORIGIN};
-    style-src 'self' 'unsafe-inline' ${WIDGET_ORIGIN};
-    img-src 'self' data: blob: ${WIDGET_ORIGIN};
-    font-src 'self' data: ${WIDGET_ORIGIN};
+    script-src 'self' 'unsafe-inline';
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob:;
+    font-src 'self' data:;
     connect-src ${connectSrc};
-    frame-src 'self' ${WIDGET_ORIGIN} ${VERCEL_ORIGIN};
+    frame-src 'self';
     worker-src 'self';
     object-src 'none';
     base-uri 'self';

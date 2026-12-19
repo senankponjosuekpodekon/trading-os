@@ -1,4 +1,5 @@
 'use client';
+import { safeHref } from '@/lib/safe-url';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
@@ -332,7 +333,7 @@ export default function OnChainPage() {
                     <span className="text-white font-medium">{c.name}</span>
                     <span className="text-gray-500 ml-1.5">{c.category} · {(c.chains || []).slice(0, 3).join(', ')}</span>
                     {c.url && (
-                      <a href={c.url} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-blue-400 hover:text-blue-300 inline-block align-middle">
+                      <a href={safeHref(c.url)} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-blue-400 hover:text-blue-300 inline-block align-middle">
                         <ExternalLink className="w-3 h-3 inline" />
                       </a>
                     )}

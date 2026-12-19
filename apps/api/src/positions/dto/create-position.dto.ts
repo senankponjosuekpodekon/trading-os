@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsEnum, IsBoolean, MaxLength } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsEnum, IsBoolean, IsPositive, MaxLength } from 'class-validator';
 
 export enum Direction {
   BUY  = 'BUY',
@@ -23,26 +23,32 @@ export class CreatePositionDto {
   @IsEnum(Direction)
   direction: Direction;
 
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @IsPositive()
   entryPrice: number;
 
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @IsPositive()
   quantity: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @IsPositive()
   stopLoss?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @IsPositive()
   takeProfit?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @IsPositive()
   takeProfit2?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @IsPositive()
   takeProfit3?: number;
 
   @IsOptional()

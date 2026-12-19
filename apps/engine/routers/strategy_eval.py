@@ -20,6 +20,11 @@ class StrategyRules:
     rsi_overbought:   float = 70.0
     rsi_bullish_zone: float = 45.0   # RSI > cette valeur → bullish zone
     rsi_bearish_zone: float = 55.0   # RSI < cette valeur → bearish zone
+    # "legacy" : comportement historique (seuil unique effectif à 45, extrêmes toujours
+    #            en retournement). "regime" : bande neutre entre les deux zones ;
+    #            extrêmes en retournement UNIQUEMENT en régime RANGING (en tendance,
+    #            un RSI extrême signale la force, pas un retournement).
+    rsi_mode:         str   = "legacy"
     min_confidence:   float = 55.0
     min_dps:          float = 60.0   # Sprint 4 — DPS minimum pour persister le signal
     min_persistence:  float = 0.0    # persistence_score (hysteresis) min requis à l'ingest
@@ -180,6 +185,12 @@ def _apply_trigger(
         if level is None:
             return {**result, "signal": "NEUTRAL", "reason": f"OB/FVG level has no price for {trigger}"}
         proximity_pct = entry_rules.get("fvg_proximity_pct", 1.0)
+        # Un niveau du mauvais côté du prix (BUY au-dessus / SELL en dessous) est
+        # périmé : pas de retest/limit possible → pas de signal.
+        if close and ((signal == "BUY" and level > close) or (signal == "SELL" and level < close)):
+            return {**result, "signal": "NEUTRAL",
+                    "reason": f"{trigger} level {level} on the wrong side of price {close}"}
+
         distance = abs(close - level) / close * 100 if close else 0
         if trigger == "RETEST":
             pending = distance > proximity_pct
@@ -289,7 +300,23 @@ def evaluate_strategy(
             reasons.append(f"EMA{rules.ema_fast} < EMA{rules.ema_slow}")
 
     # ── RSI ────────────────────────────────────────────────────
-    if rsi is not None:
+    if rsi is not None and getattr(rules, "rsi_mode", "legacy") == "regime":
+        _reg_rsi = (regime or {}).get("regime", "UNKNOWN")
+        _lo, _hi = sorted((rules.rsi_bullish_zone, rules.rsi_bearish_zone))
+        if _reg_rsi == "RANGING" and rsi <= rules.rsi_oversold:
+            score += 20
+            reasons.append(f"RSI oversold en range ({rsi:.1f} ≤ {rules.rsi_oversold})")
+        elif _reg_rsi == "RANGING" and rsi >= rules.rsi_overbought:
+            score -= 20
+            reasons.append(f"RSI overbought en range ({rsi:.1f} ≥ {rules.rsi_overbought})")
+        elif rsi >= _hi:
+            score += 10
+            reasons.append(f"RSI momentum haussier ({rsi:.1f} ≥ {_hi})")
+        elif rsi <= _lo:
+            score -= 10
+            reasons.append(f"RSI momentum baissier ({rsi:.1f} ≤ {_lo})")
+        # entre _lo et _hi : zone neutre, 0 point
+    elif rsi is not None:
         if rsi <= rules.rsi_oversold:
             score += 20
             reasons.append(f"RSI oversold ({rsi:.1f} ≤ {rules.rsi_oversold})")
@@ -305,7 +332,10 @@ def evaluate_strategy(
 
     # ── Volume ─────────────────────────────────────────────────
     if vol_r and vol_r >= rules.volume_spike_min:
-        score += 10 if score > 0 else -10
+        if score > 0:
+            score += 10
+        elif score < 0:
+            score -= 10  # pas de biais directionnel quand le score est neutre
         reasons.append(f"Volume spike x{vol_r:.1f}")
 
     # ── ATR filter ─────────────────────────────────────────────
@@ -474,6 +504,11 @@ def evaluate_strategy(
             take_profit_2 = round(entry_price - atr_val * tp2_mult, 6)
         if stop_loss is not None and take_profit_1 is not None and abs(entry_price - stop_loss) > 0:
             risk_reward = compute_rr(entry_price, stop_loss, take_profit_1)
+
+    # Pas de stop calculable (ATR absent) → pas de signal directionnel.
+    if signal in ("BUY", "SELL") and stop_loss is None:
+        reasons.append("ATR indisponible — signal annulé (pas de stop-loss)")
+        signal = "NEUTRAL"
 
     # --- Profile suitability ---
     profile_suitability = derive_profile_suitability(

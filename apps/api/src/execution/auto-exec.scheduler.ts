@@ -94,7 +94,7 @@ export class AutoExecScheduler {
 
     // Compte broker unique → une seule connexion d'exécution.
     const conn = await this.prisma.exchangeConnection.findFirst({
-      where: { exchange: 'MT5', isActive: true },
+      where: { exchange: 'MT5', isActive: true, user: { role: { in: ['ADMIN', 'SUPER_ADMIN'] } } },
       select: { id: true, userId: true },
       orderBy: { createdAt: 'asc' },
     });
@@ -264,7 +264,7 @@ export class AutoExecScheduler {
             portfolioId: portfolio.id,
             stopLoss,
             takeProfit: s.takeProfit1 != null ? Number(s.takeProfit1) : undefined,
-          }),
+          }, { internal: true }),
         );
         this.attempted.add(s.id);
         dailyCount++;

@@ -100,6 +100,9 @@ async def _fetch_single_feed(
                 url = link_tag.get("href") or link_tag.get_text(strip=True)
             else:
                 url = ""
+            # Seuls http(s) sont acceptés (pas de javascript:/data: dans les liens affichés).
+            if url and not url.lower().startswith(("http://", "https://")):
+                url = ""
 
             pub_tag = item.find("pubDate") or item.find("published") or item.find("updated")
             pub_str = pub_tag.get_text(strip=True) if pub_tag else None

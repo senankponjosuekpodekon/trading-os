@@ -80,15 +80,22 @@ def _flatten_features(data: Any, prefix: str = "") -> Dict[str, float]:
     return flat
 
 
-def fit_logistic(matrix: np.ndarray, labels: np.ndarray) -> Dict[str, Any]:
+def fit_logistic(matrix: np.ndarray, labels: np.ndarray, chronological: bool = False) -> Dict[str, Any]:
     """Régression logistique numpy avec split train/val 80/20 + L2.
+
+    chronological=True : les lignes sont ordonnées du plus ancien au plus récent,
+    la validation = les 20 % les plus récents (hors-échantillon temporel, sans
+    fuite du futur). False : split aléatoire (ancien comportement).
 
     Partagée entre SignalScorer et XGBoostSignalScorer (fallback) — la
     val_accuracy reflète la généralisation, pas la mémorisation.
     """
     n = matrix.shape[0]
-    rng = np.random.default_rng(42)
-    perm = rng.permutation(n)
+    if chronological:
+        perm = np.arange(n)
+    else:
+        rng = np.random.default_rng(42)
+        perm = rng.permutation(n)
     cut = max(1, int(n * 0.8))
     tr_idx, va_idx = perm[:cut], perm[cut:]
     has_val = len(va_idx) > 0
@@ -175,6 +182,10 @@ class SignalScorer:
                     "required": min_samples,
                 }
 
+            # La requête est « plus récent d'abord » : on remet en ordre chronologique
+            # pour que la validation soit réellement hors-échantillon temporel.
+            if dataset is None:
+                clean_rows = list(reversed(clean_rows))
             matrix, labels, feature_names = self._build_matrix(clean_rows)
             if matrix.size == 0 or len(feature_names) == 0:
                 return {
@@ -183,7 +194,7 @@ class SignalScorer:
                     "samples": sample_count,
                 }
 
-            model = fit_logistic(matrix, labels)
+            model = fit_logistic(matrix, labels, chronological=(dataset is None))
             importance = self._compute_importance(model["weights"], feature_names)
 
             self._state = ModelState(

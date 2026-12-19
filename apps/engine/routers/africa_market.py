@@ -105,10 +105,6 @@ class _BrvmAdapter:
         from scrapers.brvm_scraper import fetch_brvm_quotes
         return await fetch_brvm_quotes()
 
-    def mock_quotes(self):
-        from scrapers.brvm_scraper import _mock_brvm_quotes
-        return _mock_brvm_quotes()
-
     def is_market_open(self) -> bool:
         import time
         now = time.gmtime()
@@ -145,11 +141,8 @@ async def get_africa_quotes(
         return {"error": f"Exchange {exchange} not supported", "available": get_available_exchanges()}
 
     quotes = await scraper.fetch_quotes()
-    if not quotes:
-        quotes = scraper.mock_quotes()
-        source = "mock"
-    else:
-        source = "live"
+    source = "live" if quotes else "unavailable"
+    quotes = quotes or []
 
     return {
         "quotes": quotes,
@@ -175,18 +168,11 @@ async def get_all_africa_quotes():
     for code, res in zip(exchanges, results):
         if isinstance(res, Exception):
             statuses[code] = {"status": "error", "error": str(res)}
-            scraper = _get_scraper(code)
-            if scraper:
-                all_quotes.extend(scraper.mock_quotes())
         elif res:
             statuses[code] = {"status": "live", "count": len(res)}
             all_quotes.extend(res)
         else:
-            scraper = _get_scraper(code)
-            if scraper:
-                mock = scraper.mock_quotes()
-                all_quotes.extend(mock)
-                statuses[code] = {"status": "mock", "count": len(mock)}
+            statuses[code] = {"status": "unavailable", "count": 0}
 
     return {
         "quotes": all_quotes,
@@ -212,7 +198,7 @@ async def scan_africa(req: AfricaScanRequest):
 
         quotes = await scraper.fetch_quotes()
         if not quotes:
-            quotes = scraper.mock_quotes()
+            continue  # source indisponible : aucun signal
 
         if req.symbols:
             quotes = [q for q in quotes if q["symbol"] in req.symbols]
@@ -278,11 +264,8 @@ async def get_africa_top_movers(
         return {"error": f"Exchange {exchange} not supported"}
 
     quotes = await scraper.fetch_quotes()
-    if not quotes:
-        quotes = scraper.mock_quotes()
-        source = "mock"
-    else:
-        source = "live"
+    source = "live" if quotes else "unavailable"
+    quotes = quotes or []
 
     sorted_q = sorted(quotes, key=lambda x: x.get("change_pct", 0), reverse=True)
     return {

@@ -1329,8 +1329,11 @@ async def discover_hidden_gems(
             t["social_buzz"] = 0.0
         try:
             tokenomics = await _asyncio.wait_for(fetch_tokenomics(sym), timeout=5.0)
-            unlock_pct = tokenomics.get("next_unlock_pct", 0)
-            t["tokenomics_safety"] = max(0, 100 - unlock_pct * 5)
+            unlock_pct = tokenomics.get("next_unlock_pct")
+            if unlock_pct is None:
+                t["tokenomics_safety"] = 50.0  # inconnu : neutre, non vérifié
+            else:
+                t["tokenomics_safety"] = max(0, 100 - unlock_pct * 5)
         except Exception:
             t["tokenomics_safety"] = 50.0
         return t
