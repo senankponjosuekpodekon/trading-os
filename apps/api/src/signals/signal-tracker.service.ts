@@ -247,6 +247,10 @@ export class SignalTrackerService {
                 where: { id: signalId },
                 data: {
                   executionStatus: 'EXPIRED',
+                  // Sans ces deux champs le signal restait ACTIVE/isActive et
+                  // bloquait indéfiniment la dédup des scans suivants.
+                  status: 'INVALIDATED',
+                  isActive: false,
                   lastProcessedCandle: new Date(candle.openTime),
                   metadata: { ...meta, expire_reason: expireReason } as any,
                 },
@@ -319,7 +323,7 @@ export class SignalTrackerService {
         }
 
         await tx.signal.update({ where: { id: signalId }, data: { lastProcessedCandle: new Date(candle.openTime) } });
-      });
+      }, { timeout: 20_000, maxWait: 10_000 });
 
       // Propager le SL amélioré chez le broker SI une position live est
       // liée à ce signal — sinon le trailing ne protège que la théorie.
