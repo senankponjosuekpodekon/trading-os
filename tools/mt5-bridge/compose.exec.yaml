@@ -26,6 +26,9 @@ services:
       MT5_ALLOWED_SYMBOLS: ${MT5_EXEC_ALLOWED_SYMBOLS:-Volatility 75 Index,Volatility 10 Index,Volatility 25 Index,Volatility 50 Index,Volatility 100 Index,Boom 300 Index,Boom 500 Index,Boom 1000 Index,Crash 300 Index,Crash 500 Index,Crash 1000 Index,Jump 10 Index,Jump 25 Index,Jump 50 Index,Jump 75 Index,Jump 100 Index}
       MT5_MAX_VOLUME: ${MT5_EXEC_MAX_VOLUME:-0.5}
       MT5_MAX_ORDERS_MIN: ${MT5_EXEC_MAX_ORDERS_MIN:-4}
+      # Ordres LIMIT (TRADE_ACTION_PENDING) — défaut off : activer avec
+      # MT5_EXEC_ALLOW_PENDING=1 dans .env.exec.local. SL obligatoire côté bridge.
+      MT5_ALLOW_PENDING: ${MT5_EXEC_ALLOW_PENDING:-0}
       MT5_EXPECTED_LOGIN: ${MT5_EXPECTED_LOGIN:-41330108}
       MT5_EXPECTED_SERVER: ${MT5_EXPECTED_SERVER:-Deriv-Demo}
       MT5_LOGIN: ""

@@ -342,6 +342,9 @@ async function main() {
     rsi_overbought: 80,
     rsi_bullish_zone: 50,
     rsi_bearish_zone: 50,
+    // "regime" : les extrêmes RSI ne signifient un retournement qu'en
+    // RANGING (filtre déjà appliqué) ; en tendance ils marquent la force.
+    rsi_mode: 'regime',
     min_confidence: 65,
     min_dps: 65,
     volume_spike_min: 2.0,

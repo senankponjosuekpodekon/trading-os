@@ -53,3 +53,9 @@ backup_*.sql
 coverage/
 apps/api/coverage/
 apps/web/coverage/
+# Documents de recherche locaux (PDF/transcripts)
+*.pdf
+mtresearch.txt
+tactiq-free-transcript-*.txt
+NoteGPT_Transcript_*.txt
+reports/signaux_analyse_*.xlsx

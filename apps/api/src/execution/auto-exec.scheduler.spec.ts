@@ -72,3 +72,80 @@ describe('AutoExecScheduler._planShadowReentry', () => {
     delete process.env.AUTOEXEC_REENTRY_SHADOW;
   });
 });
+
+
+/**
+ * AUTOEXEC_MT5_LIMIT / AUTOEXEC_EXCLUDE_SYMBOLS :
+ * - conf < 85 + prix runaway → LIMIT passif à l'entrée (au lieu d'attendre)
+ * - symbole exclu → skip définitif, jamais d'ordre
+ */
+describe('AutoExecScheduler LIMIT option + exclusions', () => {
+  const sig = (over: any = {}) => ({
+    id: 's1', signal: 'BUY', confidence: 82,
+    entryPrice: '1.1000', stopLoss: '1.0900', takeProfit1: '1.1200',
+    asset: { symbol: 'EUR/USD' }, metadata: {},
+    ...over,
+  });
+
+  const makeRun = (env: Record<string, string>, signal: any) => {
+    for (const [k, v] of Object.entries(env)) process.env[k] = v;
+    const prisma: any = {
+      exchangeConnection: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', userId: 'u1' }) },
+      executionAttempt: { count: jest.fn().mockResolvedValue(0) },
+      portfolio: { findFirst: jest.fn().mockResolvedValue({ id: 'p1' }) },
+      signal: {
+        findMany: jest.fn().mockResolvedValue(signal ? [signal] : []),
+        findUnique: jest.fn().mockResolvedValue({ metadata: {} }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      position: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    // Prix live 1.1500 très au-dessus de l'entrée 1.1000 → runaway pour un BUY.
+    const mt5: any = {
+      getPositions: jest.fn().mockResolvedValue([]),
+      resolveSymbol: jest.fn().mockResolvedValue('EURUSD'),
+      getTickerPrice: jest.fn().mockResolvedValue(1.15),
+      calculateRiskQuantity: jest.fn().mockResolvedValue(1000),
+    };
+    const settings: any = { getKillSwitch: jest.fn().mockResolvedValue({ disabled: false }) };
+    const execution: any = {
+      executeOrder: jest.fn().mockResolvedValue({ success: true, orderId: '7', status: 'NEW', executedQty: '0' }),
+    };
+    const notifications: any = { push: jest.fn() };
+    const svc = new AutoExecScheduler(prisma, execution, mt5, settings, notifications);
+    return { svc, execution, prisma };
+  };
+
+  afterEach(() => {
+    delete process.env.AUTOEXEC_MT5_LIMIT;
+    delete process.env.AUTOEXEC_EXCLUDE_SYMBOLS;
+  });
+
+  it('conf <85 + runaway : sans l\'option, aucun ordre (wait-pullback)', async () => {
+    const { svc, execution } = makeRun({ AUTOEXEC_ENABLED: '1' }, sig());
+    await (svc as any)._run();
+    expect(execution.executeOrder).not.toHaveBeenCalled();
+  });
+
+  it('AUTOEXEC_MT5_LIMIT=1 : pose un LIMIT passif au niveau d\'entrée', async () => {
+    const { svc, execution } = makeRun({ AUTOEXEC_ENABLED: '1', AUTOEXEC_MT5_LIMIT: '1' }, sig());
+    await (svc as any)._run();
+    expect(execution.executeOrder).toHaveBeenCalledTimes(1);
+    const dto = execution.executeOrder.mock.calls[0][1];
+    expect(dto.type).toBe('LIMIT');
+    expect(dto.price).toBe(1.1);
+    expect(dto.stopLoss).toBe(1.09);
+    // Marqué LIMIT_PLACED, pas FILLED — pas de fill prouvé.
+    const update = (svc as any).prisma.signal.update.mock.calls.at(-1)?.[0];
+    expect(JSON.stringify(update)).toContain('LIMIT_PLACED');
+  });
+
+  it('AUTOEXEC_EXCLUDE_SYMBOLS : symbole exclu → aucun ordre', async () => {
+    const { svc, execution } = makeRun(
+      { AUTOEXEC_ENABLED: '1', AUTOEXEC_EXCLUDE_SYMBOLS: 'EUR/USD' }, sig());
+    await (svc as any)._run();
+    expect(execution.executeOrder).not.toHaveBeenCalled();
+    const update = (svc as any).prisma.signal.update.mock.calls.at(-1)?.[0];
+    expect(JSON.stringify(update)).toContain('exclu');
+  });
+});
