@@ -39,9 +39,19 @@ export class AutoExecScheduler {
   private readonly maxDaily = parseInt(process.env.AUTOEXEC_MAX_DAILY ?? '10', 10);
   private readonly riskPct = parseFloat(process.env.AUTOEXEC_RISK_PCT ?? '0.25');
   // Sous ce seuil de confiance, n'exécuter qu'au niveau d'entrée du
-  // signal ou mieux — le bridge ne connaît que le MARKET, donc au lieu
-  // d'un LIMIT on attend le pullback (retry 30s tant que <10 min).
+  // signal ou mieux — au lieu d'un LIMIT on attend le pullback
+  // (retry 30s tant que <10 min), sauf si AUTOEXEC_MT5_LIMIT=1.
   private readonly pullbackBelow = parseFloat(process.env.AUTOEXEC_PULLBACK_BELOW ?? '85');
+  // Option : transformer l'attente de pullback en vrai ordre LIMIT passif
+  // au niveau d'entrée du signal (SL obligatoire, expiration bridge 60min
+  // par défaut via MT5_LIMIT_EXPIRATION_MIN). Exige MT5_ALLOW_PENDING=1
+  // côté bridge — sinon l'ordre est refusé « pending_disabled ».
+  private readonly limitEnabled = process.env.AUTOEXEC_MT5_LIMIT === '1';
+  // Symboles exclus de l'autoexec (csv, symbole asset ex: WTI/USD) — ex.
+  // dont le volume_min broker dépasse le plafond MT5_MAX_VOLUME du bridge.
+  private readonly excludedSymbols = new Set(
+    (process.env.AUTOEXEC_EXCLUDE_SYMBOLS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+  );
   // Tranche T2 "discount" en mode shadow : calculée et enregistrée dans
   // metadata.autoexec.planned_reentry à chaque FILLED, jamais envoyée —
   // on mesure d'abord combien auraient été remplies et leur résultat.
@@ -146,6 +156,14 @@ export class AutoExecScheduler {
       if (dailyCount >= this.maxDaily) break;
       if (this.attempted.has(s.id)) continue;
 
+      // Exclusion statique (ex: symbole dont volume_min broker > plafond
+      // MT5_MAX_VOLUME du bridge → jamais exécutable, pas la peine de poller).
+      if (this.excludedSymbols.has(s.asset.symbol)) {
+        this.attempted.add(s.id);
+        void this._markAutoexec(s.id, 'skip', 'symbole exclu de l\'autoexec');
+        continue;
+      }
+
       const meta = (s.metadata ?? {}) as Record<string, any>;
       if (meta.tp_feasibility === 'LOW' || meta.sl_in_noise === true || meta.sentiment_pending === true) {
         const reason =
@@ -205,18 +223,22 @@ export class AutoExecScheduler {
       // Pullback gate AVANT le sizing : une quote runaway ne doit pas
       // transformer une attente de pullback en rejet définitif. Non marqué
       // attempted → retenté au prochain run tant que le signal est éligible.
+      // Si AUTOEXEC_MT5_LIMIT=1 : au lieu d'attendre, on pose un LIMIT
+      // passif au niveau d'entrée du signal (BUY sous le prix, SELL au-dessus).
+      let orderType: OrderType = OrderType.MARKET;
       if (s.confidence < this.pullbackBelow) {
         const mid = await this.mt5.getTickerPrice('', '', s.asset.symbol).catch(() => null);
         if (mid != null) {
           const tol = entry * 0.001;
           const runaway = s.signal === 'BUY' ? mid > entry + tol : mid < entry - tol;
-          if (runaway) {
+          if (runaway && !this.limitEnabled) {
             this.logger.debug(
               `autoexec wait-pullback ${s.asset.symbol} ${s.signal}: mid=${mid} vs entry=${entry}`,
             );
             void this._markAutoexec(s.id, 'wait-pullback', `mid=${mid} vs entry=${entry}`);
             continue;
           }
+          if (runaway) orderType = OrderType.LIMIT;
         }
       }
 
@@ -258,7 +280,9 @@ export class AutoExecScheduler {
             connectionId: conn.id,
             symbol: s.asset.symbol,
             side: s.signal as OrderSide,
-            type: OrderType.MARKET,
+            type: orderType,
+            // LIMIT : prix passif = niveau d'entrée prévu du signal.
+            price: orderType === OrderType.LIMIT ? entry : undefined,
             quantity,
             signalId: s.id,
             portfolioId: portfolio.id,
@@ -269,15 +293,18 @@ export class AutoExecScheduler {
         this.attempted.add(s.id);
         dailyCount++;
         openSymbols.add(mt5Symbol);
+        const isPending = res.status === 'NEW';
         this.logger.log(
-          `autoexec FILLED: ${s.signal} ${s.asset.symbol} qty=${quantity} ` +
-          `conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${dailyCount}/${this.maxDaily})`,
+          `autoexec ${isPending ? 'LIMIT-PLACED' : 'FILLED'}: ${s.signal} ${s.asset.symbol} ` +
+          `qty=${quantity} conf=${s.confidence} order=${res.orderId ?? 'n/a'} (${dailyCount}/${this.maxDaily})`,
         );
-        void this._markAutoexec(s.id, 'FILLED', `order=${res.orderId ?? 'n/a'}`);
-        void this._planShadowReentry(s, entry, stopLoss, quantity);
-        this._notify(conn.userId, 'POSITION', `Ordre MT5 exécuté — ${s.asset.symbol}`,
+        void this._markAutoexec(s.id, isPending ? 'LIMIT_PLACED' : 'FILLED', `order=${res.orderId ?? 'n/a'}`);
+        // Pas de tranche T2 shadow sur un ordre en attente : pas encore de fill.
+        if (!isPending) void this._planShadowReentry(s, entry, stopLoss, quantity);
+        this._notify(conn.userId, 'POSITION',
+          `Ordre MT5 ${isPending ? 'posé (LIMIT)' : 'exécuté'} — ${s.asset.symbol}`,
           `${s.signal} qty=${quantity} conf=${s.confidence} → order ${res.orderId ?? 'n/a'} ` +
-          `(fill ≈ ${res.avgPrice ?? '?'}) (${dailyCount}/${this.maxDaily} aujourd'hui)`,
+          `${isPending ? `LIMIT @ ${entry}` : `(fill ≈ ${res.avgPrice ?? '?'})`} (${dailyCount}/${this.maxDaily} aujourd'hui)`,
           { signalId: s.id, symbol: s.asset.symbol, outcome: 'FILLED', orderId: res.orderId, avgPrice: res.avgPrice });
       } catch (err: any) {
         const status = err?.response?.status ?? err?.status;

@@ -1,0 +1,1636 @@
+# tactiq.io free youtube transcript
+# How to Trade Futures | Rob Carver
+# https://www.youtube.com/watch/Ow2B8VfO9Q0
+
+00:00:00.000 Okay, well, let's hear it. I'm
+00:00:01.280 fascinated with this discussion.
+00:00:02.680 >> What kind of strategies do you
+00:00:04.440 personally use?
+00:00:05.320 >> I trade in a fully automated way, so I'm
+00:00:07.240 not tempted to panic and start making
+00:00:09.360 changes to my system when it's [music]
+00:00:10.600 losing money because I've got a
+00:00:11.920 realistic idea of what I should make
+00:00:13.760 based on a back test that I trust.
+00:00:15.640 >> If there is a sudden shock to the
+00:00:16.680 market, market goes crazy and you'd then
+00:00:18.840 cut your position very quickly because
+00:00:20.560 the volatility has increased.
+00:00:22.000 Lengthening your volatility isn't really
+00:00:23.720 going to change your behavior when
+00:00:24.920 markets get calmer because they tend to
+00:00:26.480 get calmer slowly.
+00:00:27.480 >> But when President Trump announced that
+00:00:29.320 it was a magic joke, the market calmed
+00:00:31.440 very quickly.
+00:00:32.200 >> And we can look at individual cases
+00:00:33.480 where the current behavior would be to
+00:00:34.720 do something else, but the whole point
+00:00:36.040 about systematic trading is you look at
+00:00:37.680 a back test, which in my case is 50-60
+00:00:39.560 years long.
+00:00:40.040 >> How do you think about regime shifts?
+00:00:41.720 How would you measure it? How do you
+00:00:43.360 reallocate between [music] trend
+00:00:44.440 following and mean reversion? I don't.
+00:00:47.720 I don't do any of those things.
+00:00:56.160 Hello and welcome. It's Capital
+00:00:57.480 Horizons. I'm Ilia Goryachev and we're
+00:00:59.680 speaking today with Rob Carver and the
+00:01:02.080 topic of the conversation is systematic
+00:01:04.319 trading in the futures market. Hi, it's
+00:01:06.560 very good to have you on the show. Thank
+00:01:08.280 you very much for joining [music] me. No
+00:01:09.880 problem.
+00:01:11.280 So, you have written books to explain
+00:01:14.240 how to make money using systematic
+00:01:16.240 strategies in the futures market.
+00:01:18.920 Uh yes, I I I've written a quite a few
+00:01:21.920 books. Um
+00:01:23.560 one of them exclusively on futures, um
+00:01:25.960 one which covers um like other leveraged
+00:01:28.440 instruments as well, including like
+00:01:30.280 spread bets and CFDs that aren't legal
+00:01:32.320 everywhere.
+00:01:33.320 Uh and also uh stock trading on margin
+00:01:35.720 and then a a couple of books that are
+00:01:37.400 sort of more generic and and relate to,
+00:01:39.600 you know, not to any specific
+00:01:40.760 instruments, but yeah, I trade I trade
+00:01:42.760 futures is what I trade myself and what
+00:01:44.360 I've got most experience with certainly,
+00:01:46.000 but my books do actually cover other
+00:01:47.840 asset classes as well. Uh what kind of
+00:01:50.280 strategies do you personally use?
+00:01:53.120 Um yeah, so I guess the strategies I use
+00:01:55.600 could be divided into two categories. Uh
+00:01:57.720 what you might call divergent and what
+00:01:59.240 you might call convergent. So,
+00:02:01.720 I I convergent strategies assume that
+00:02:04.040 the price has some kind of equilibrium
+00:02:05.640 value
+00:02:06.920 uh either implicit or explicit and and
+00:02:09.520 the idea is if if the price has dipped
+00:02:11.240 below that equilibrium value, you'd buy
+00:02:13.320 and and vice versa if you'd sell.
+00:02:15.560 So, the simplest example of that would
+00:02:16.960 be a a mean reversion strategy
+00:02:19.480 on the price itself. So, you might kind
+00:02:21.920 of look at the the price history and
+00:02:23.600 say, well, um the the kind of slow a
+00:02:26.520 slow average of the price over the last
+00:02:28.840 year, say, has been $100. So, if the
+00:02:31.240 price go below $100, I would buy. If it
+00:02:33.480 went above $100, I would sell.
+00:02:35.600 Um obviously, you could do that also in
+00:02:37.920 relative value space. So, you could look
+00:02:39.600 at the
+00:02:40.640 you know, the So, at the moment, we've
+00:02:42.040 got quite an interesting thing going on
+00:02:43.280 in the oil market with the a divergence
+00:02:45.160 between the Brent crude and the WTI
+00:02:46.920 crude
+00:02:47.920 um futures contracts, um which are
+00:02:50.680 obviously both crude oil, but they're
+00:02:51.920 delivered in different places
+00:02:53.760 um because of the supply chain issues
+00:02:55.640 with the um the crude market, which
+00:02:57.640 obviously are due to the
+00:02:59.240 what's going on in the at least the
+00:03:00.280 moment, uh the prices have diverged,
+00:03:01.920 which is quite unusual. So, that would
+00:03:03.640 be an example where you'd say, well, I
+00:03:05.400 think those prices are going to converge
+00:03:07.040 against each other again.
+00:03:08.960 Um and you can have, you know, many more
+00:03:10.800 layers of sophistication. Um I div-
+00:03:13.400 divergent strategies assume essentially
+00:03:15.720 that there is no equilibrium and that
+00:03:17.400 prices, if they start moving in one
+00:03:19.160 direction, will continue to do so and
+00:03:21.520 um the the most people are familiar with
+00:03:23.280 the idea of trend following, which is
+00:03:24.800 where you if a price has gone up, you
+00:03:26.320 assume it's going to carry going up.
+00:03:28.320 Um there's also uh momentum, which is
+00:03:30.240 kind of the similar thing, but
+00:03:31.840 cross-sectionally.
+00:03:33.920 Um so, if if markets outperform, you'd
+00:03:36.360 expect it to outperform.
+00:03:38.320 Um so, momentum and mean reversion are
+00:03:40.440 kind of opposites to each other. So, I
+00:03:42.280 they tend to sort of play out at
+00:03:43.640 different time scales. So, I tend to
+00:03:45.360 trade them at with different time scales
+00:03:47.280 cuz obviously, if you traded both, you'd
+00:03:48.800 just end up with positions that cancel
+00:03:50.920 out.
+00:03:52.000 Um and um the you know, there are there
+00:03:54.560 are kind of many more flavors to these
+00:03:56.280 things, but those are the sort of two
+00:03:57.680 basic things that I trade and those are
+00:03:59.200 the sort of main, you know, main main
+00:04:01.080 things you can think about within those
+00:04:02.240 groups.
+00:04:04.120 Uh we'll get back to the signals and how
+00:04:06.960 you distinguish between different
+00:04:08.560 regimes uh in a couple of minutes. Uh
+00:04:11.080 but before that, I know that you used to
+00:04:13.240 work for AHL, which is one of the
+00:04:15.840 biggest hedge funds, probably the
+00:04:17.040 biggest publicly traded hedge fund in
+00:04:18.640 the world. Do they trade uh same or
+00:04:20.880 similar strategies as you do?
+00:04:23.600 I mean, I haven't worked there since
+00:04:25.840 2013.
+00:04:27.520 So, you you you're best guess. My best
+00:04:30.000 guess is that probably that they're
+00:04:31.280 trading similar strategies to me, but
+00:04:32.800 because of their historical um the fact
+00:04:34.960 that they, you know, started off as a
+00:04:36.560 trend following shop, um
+00:04:38.520 they would probably have a higher weight
+00:04:39.840 to trend following as a style because
+00:04:41.880 that's, you know, what their clients
+00:04:43.240 expect. Um whereas I've got a bit more
+00:04:45.280 freedom. Obviously, I'm just trading my
+00:04:46.680 own money now, so I can kind of set the
+00:04:49.080 the proportions of my risk capital um
+00:04:52.160 according to what I think is the optimum
+00:04:53.640 without any sort of external
+00:04:54.920 constraints, but you know, I'm sure
+00:04:57.000 they're doing many more interesting and
+00:04:58.360 exciting things than I am, but but um
+00:05:00.640 you know, if I look at the correlation
+00:05:01.800 of of my returns to their returns, it's
+00:05:03.720 about 0.7. So, it's I'm not obviously,
+00:05:06.240 you know, not doing anything
+00:05:07.040 particularly that different.
+00:05:10.400 Uh but you do it
+00:05:12.560 just flying solo. You do it all by
+00:05:14.400 yourself.
+00:05:14.640 >> Yeah, yeah, yeah, no, it's just me,
+00:05:15.840 whereas obviously, that they probably
+00:05:17.200 have like 150 people working in their
+00:05:19.000 research research team, so. So, what do
+00:05:21.200 they do with these these 150 people?
+00:05:24.440 Um well,
+00:05:27.800 lots of things.
+00:05:29.760 Um so, I guess um well, now, one thing
+00:05:32.560 to bear in mind is that they're trading
+00:05:34.040 a much wider variety of assets than
+00:05:36.000 futures. So, they're they're trading,
+00:05:37.680 you know, single stocks, options, um FX
+00:05:40.760 forwards, um uh
+00:05:42.640 credit derivatives, all kinds of things.
+00:05:44.760 So, there's obviously additional work
+00:05:46.200 involved when you're you're trading
+00:05:47.360 different kinds of assets.
+00:05:49.120 Um they're also probably doing more
+00:05:50.520 research than me. I I'm I do research at
+00:05:53.880 quite a slow pace and make relatively
+00:05:55.960 small changes to my models.
+00:05:58.080 Um and I and that means that probably
+00:06:00.560 the the kind of loss of performance that
+00:06:03.160 I get from my models decaying is maybe
+00:06:05.160 slightly higher than theirs, at least in
+00:06:07.040 theory. In practice, my returns have
+00:06:09.320 been pretty good compared to theirs, but
+00:06:11.520 um you know, not probably um not in
+00:06:14.880 sufficiently different to say
+00:06:15.960 statistically different.
+00:06:17.920 Um and the the you know, there when
+00:06:20.520 other thing is when you're trading at
+00:06:21.840 massive massive scale, you you need to
+00:06:23.760 worry much more about your execution and
+00:06:25.560 your slippage than I do. So, they have a
+00:06:27.800 team that that's looking at that as
+00:06:29.200 well.
+00:06:30.160 Um and then, you know, any any time
+00:06:32.080 you're kind of dealing with other
+00:06:33.160 people's money, you've got sort of
+00:06:34.440 duties around things like reporting and
+00:06:37.080 answering client queries and then of
+00:06:38.480 course selling and so on and so forth.
+00:06:40.120 So, there's all of that kind of
+00:06:42.160 additional, you might call it frictional
+00:06:43.520 costs. So,
+00:06:44.800 um so, yeah, there's the the um there's
+00:06:46.920 a lot a lot more they would have to do
+00:06:48.960 as a as a company than I do as an
+00:06:50.440 individual, for sure.
+00:06:52.760 Okay.
+00:06:53.800 Uh
+00:06:54.400 now, let's get back to the signals. So,
+00:06:56.920 uh let's talk about trend following
+00:06:58.440 signals to begin with. They have been
+00:07:00.720 many books written about trend
+00:07:02.120 following, like many. Yours is not the
+00:07:04.880 only one.
+00:07:06.040 Uh people
+00:07:07.280 wrote books on trend following maybe 30,
+00:07:09.280 maybe even 40 years ago. Yeah. Why is
+00:07:13.200 this still working?
+00:07:15.200 Um
+00:07:16.234 >> [sighs]
+00:07:16.720 >> well, one thing you you might say
+00:07:18.840 actually is if you look at the the sort
+00:07:20.440 of empirical evidence, it looks like um
+00:07:23.160 it it's sort of something that doesn't
+00:07:24.520 work as well as it used to.
+00:07:26.480 Um so, the returns from from trend
+00:07:28.880 following have have probably roughly
+00:07:31.720 halved, I would say, from the 1970s.
+00:07:34.920 So, there's a potentially a gradual slow
+00:07:37.080 decay there. But let's put that to one
+00:07:38.520 side and assume they are still working.
+00:07:40.600 Um people have different theories. So,
+00:07:42.760 the I guess the two main theories are
+00:07:45.000 what you might call the under-reaction
+00:07:46.560 hypothesis, which is
+00:07:48.320 some news comes into the market and
+00:07:49.840 investors take time to process it um and
+00:07:53.080 then that, you know, they so they only
+00:07:54.320 gradually work out what's going on. Um
+00:07:56.840 so, you know, if I think back to the
+00:07:58.600 2007-8 crisis,
+00:08:01.400 it seemed to me that equity markets are
+00:08:03.200 very slow to realize what was going on
+00:08:04.720 in the credit markets. And similarly, it
+00:08:06.920 seems like at the moment, um equity
+00:08:09.000 markets are really slow to understand
+00:08:10.640 what's happening in the commodity
+00:08:11.640 markets. Um so, quite often, um you
+00:08:14.520 know,
+00:08:15.320 a big trend starts um quite slowly and
+00:08:18.520 then trend following models have the
+00:08:19.920 opportunity to get into those trends as
+00:08:22.160 they're building and then make profits
+00:08:23.560 from them.
+00:08:24.520 Um
+00:08:25.520 And the other hypothesis, which I sort
+00:08:27.200 of prefer myself, I think, is
+00:08:29.720 what you might call the risk premium
+00:08:31.160 hypothesis, where essentially
+00:08:34.200 a risk premium is anything really that
+00:08:36.760 academic economists um see causes market
+00:08:40.039 returns they don't understand why. So,
+00:08:42.159 they kind of say, well, it's because
+00:08:43.240 people don't like holding those kinds of
+00:08:44.720 portfolios.
+00:08:46.120 Um so, if you, you know, go back to the
+00:08:47.720 original work on risk premium, something
+00:08:50.080 like the value premium um would be
+00:08:52.000 because
+00:08:53.000 investors like holding portfolios of
+00:08:56.000 glamorous stocks with you know, um
+00:08:59.360 sort of
+00:09:00.440 lousy earnings that maybe high growth
+00:09:02.800 prospects. So, they they tend to overpay
+00:09:04.640 for glamour, I guess you could call it.
+00:09:06.080 They don't like holding stocks that are
+00:09:08.080 cheap. And therefore, cheap stocks can
+00:09:10.160 outperform. That's that's the sort of
+00:09:12.040 basic idea.
+00:09:13.400 Um similarly, it looks like people don't
+00:09:15.800 really like holding portfolios where
+00:09:17.640 things have gone up a bit recently cuz
+00:09:19.360 they prefer selling at small profits
+00:09:21.320 than then holding on to losses.
+00:09:23.520 Um so, you know, that that's sort of an
+00:09:25.600 argument. So, if either of those
+00:09:28.440 arguments is true, well, if it's the
+00:09:30.160 under-reaction hypothesis, then as long
+00:09:32.520 as investors continue to react
+00:09:33.880 sluggishly, and you could maybe argue
+00:09:36.000 that's seems less likely as markets get
+00:09:38.560 more efficient.
+00:09:40.000 Um but if investors have the same
+00:09:42.640 preferences for things they like and
+00:09:44.240 don't like, then that explanation would
+00:09:46.440 still hold and that would be a reason
+00:09:47.760 why momentum continue to work.
+00:09:51.360 Great. So, uh what exactly trend
+00:09:53.720 following strategies are you using?
+00:09:56.000 There are quite a bunch of them. Uh
+00:09:58.280 yeah, probably six or seven different
+00:10:00.520 ones. So, we've we've already spoken
+00:10:01.840 about absolute and relative momentum.
+00:10:04.480 Um
+00:10:06.160 So, I I use for those I use kind of
+00:10:08.840 um moving average crossovers,
+00:10:10.000 exponentially weighted moving average
+00:10:11.400 crossovers. Um I also have something
+00:10:13.920 where I sort of
+00:10:16.280 um do some kind of simple
+00:10:19.080 transformation to the price to make it
+00:10:20.760 more um sort of a normal distribution
+00:10:23.200 before I apply trend.
+00:10:25.120 Um I use
+00:10:26.720 a breakout style strategy where I look
+00:10:28.800 at where a price has been in the recent
+00:10:30.320 range and whether it's above the middle
+00:10:31.960 of the range or below the middle of that
+00:10:33.200 range.
+00:10:34.520 Um I use what I would call asset class
+00:10:37.640 momentum. So, rather than the
+00:10:40.280 um signal on say um S&amp;P 500 being based
+00:10:44.800 purely on what the S&amp;P 500 has done in
+00:10:46.760 terms of price changes,
+00:10:48.520 I look at the price changes over the
+00:10:49.840 entire equity sector.
+00:10:51.760 Um and then build a signal on that which
+00:10:53.320 then obviously would be the same for all
+00:10:55.240 of the components of that of that index.
+00:10:58.520 Um yeah, those are the main ones. I
+00:11:00.320 probably maybe missed out one or two,
+00:11:01.880 but um
+00:11:03.560 um yeah, and then of course I trade most
+00:11:05.680 of those at different speeds. So,
+00:11:07.960 um you know, fast momentum, medium speed
+00:11:09.839 momentum, and slow momentum, if you
+00:11:11.400 like.
+00:11:12.280 Uh what is fast and what is slow?
+00:11:15.160 Um easiest way of thinking about it is
+00:11:17.000 in terms of holding period. Um so, slow
+00:11:19.280 momentum is an average holding period of
+00:11:21.640 say a few months.
+00:11:24.080 Um very fast momentum, you might get
+00:11:26.720 down to a holding period of a few days.
+00:11:29.240 Um
+00:11:30.280 those systems tend not to be very
+00:11:31.760 profitable. Um and also they have high
+00:11:34.160 costs. So, I don't actually have much
+00:11:36.200 exposure to them, but but in in
+00:11:37.720 principle they are in my my system. And
+00:11:39.920 then medium speed momentum would be, you
+00:11:41.600 know, kind of
+00:11:42.920 sort of maybe three, four, five, six,
+00:11:45.400 seven weeks, maybe two months maximum,
+00:11:47.240 that that kind of area.
+00:11:49.240 There's no sort of fixed rules about
+00:11:50.680 about these things. That that that's
+00:11:52.000 sort of, you know, broadly speaking what
+00:11:54.120 you would say if you talk about fast,
+00:11:55.760 medium, and and slow momentum.
+00:11:58.600 All right. And let's move to mean
+00:12:00.040 reversion strategies now. What kind of
+00:12:01.800 mean reversion strategies are you using?
+00:12:04.520 Um so, mean reversion tends to work
+00:12:07.920 better at time scales that are either
+00:12:09.680 too fast or too slow for momentum. So,
+00:12:12.560 we've already spoken about the value
+00:12:14.280 value strategy in equities. Um you know,
+00:12:17.280 so people like Warren Buffett, I guess,
+00:12:19.520 or Ben Graham
+00:12:20.839 use that kind of strategy. And and that
+00:12:22.440 that tends to play out over a very slow
+00:12:24.040 time frame. So, stocks can stay cheap
+00:12:26.320 for years.
+00:12:27.720 Um so, I have um a a mean reversion
+00:12:30.880 strategy that that operates quite
+00:12:32.720 slowly. Um
+00:12:34.600 both absolute and also relative value.
+00:12:36.360 So, you you look at the the mean
+00:12:38.080 reversion.
+00:12:39.400 Um
+00:12:40.240 You'd say, &quot;Well, if in the last couple
+00:12:42.240 of years the S&amp;P has underperformed the
+00:12:43.880 FTSE, then you would expect that, you
+00:12:45.839 know, to them to sort of revert to each
+00:12:47.480 other.&quot;
+00:12:48.680 Um
+00:12:49.760 I also have um
+00:12:51.320 a carry strategy, and that that looks at
+00:12:53.400 the the slope of the futures curve and
+00:12:55.240 basically assumes it's going to
+00:12:57.480 re- re- revert back to a flatter curve
+00:13:00.320 um and, you know, makes a price
+00:13:01.760 prediction based on that.
+00:13:03.720 Um I have a skew strategy that that that
+00:13:06.320 will will that will tend to do is if if
+00:13:07.880 there's been a very sharp sell-off in a
+00:13:09.800 particular market, it will tend to buy
+00:13:11.320 that market because people are scared
+00:13:14.240 and don't like holding assets that go
+00:13:15.640 down very quickly. They've got sort of
+00:13:18.320 fat left tails, big negative skew. So,
+00:13:21.440 those assets then become attractive, and
+00:13:22.920 obviously I do the opposite with with
+00:13:24.760 assets that have high positive skew, I'd
+00:13:26.400 sell those.
+00:13:27.839 Um so, yeah, those are the the main what
+00:13:30.120 you might call
+00:13:31.839 convergent rather than necessarily just
+00:13:33.440 mean reversion strategies.
+00:13:35.880 Uh these things should be a quite
+00:13:37.520 uncomfortable to trade, right? Uh how do
+00:13:39.680 you feel when you lose money?
+00:13:42.280 Um
+00:13:43.640 well, they the interesting thing about
+00:13:44.880 it is they're they're uncomfortable in
+00:13:46.120 different ways. So, um with a momentum
+00:13:48.360 style strategy, you'll tend to have long
+00:13:49.839 periods when you're not making money,
+00:13:51.960 and then a small number of periods where
+00:13:53.280 you're making a lot of money.
+00:13:55.080 And with a convergent strategy um like
+00:13:57.880 skew or carry or mean reversion, you'll
+00:14:00.120 tend to have long periods when you're
+00:14:01.640 making money, and then shorter periods
+00:14:04.520 when you're losing money, but a lot of
+00:14:06.200 money.
+00:14:07.400 So, um the the the sort of different
+00:14:09.240 kinds of pain.
+00:14:10.800 Um and one of the advantages of sort of
+00:14:12.800 mixing these two things together is they
+00:14:14.400 they tend to smooth out the you know,
+00:14:16.440 the the sort of pain.
+00:14:18.360 Um but having said that, um you know, um
+00:14:21.200 I think my longest drawdown in live
+00:14:22.760 trading has been like 2 years.
+00:14:25.160 Um so, that's 2 years without, you know,
+00:14:27.839 being able to take profits out of the
+00:14:29.240 system.
+00:14:30.480 Um and um the the there's a few things
+00:14:34.120 that are important. One is to
+00:14:36.400 I I trade in a fully automated way, so
+00:14:38.360 I'm not tempted to sort of panic and
+00:14:40.600 start making changes to my system when
+00:14:42.160 it's losing money.
+00:14:43.560 Um the second thing is to have a good
+00:14:45.200 realistic idea of what you know, you
+00:14:47.320 should expect in terms of performance.
+00:14:48.800 So,
+00:14:49.800 if you expect to make money every month
+00:14:51.480 and then you have a 2-year drawdown,
+00:14:52.760 then you're going to panic, I guess. Um
+00:14:54.320 but I I'm not expecting that because
+00:14:56.040 I've got a realistic idea of
+00:14:58.040 what I should make over different
+00:14:59.560 periods based on on um a backtest that I
+00:15:01.959 trust.
+00:15:03.120 Um and my live performance has, touch
+00:15:05.560 wood, never sort of exceeded the worst
+00:15:07.600 I've seen in my backtest. So, I'm kind
+00:15:09.520 of relaxed about that.
+00:15:11.000 That's remarkable. And the other the
+00:15:12.680 other thing, of course, is if you're
+00:15:14.000 trading your own money, then
+00:15:16.040 um it's much easier to be relaxed if
+00:15:18.200 it's not your only source of income. So,
+00:15:20.240 I have a trading account, but I also
+00:15:21.480 have investment accounts that I can draw
+00:15:22.920 regular income from, and I've got, you
+00:15:24.440 know, other orbits of income as well.
+00:15:26.440 So, I think I'd be more stressed if my
+00:15:28.520 trading account was you know, my only
+00:15:30.400 source of income.
+00:15:31.880 That would be
+00:15:33.360 very stressful. Um I think um
+00:15:36.320 it would have to be
+00:15:38.200 quite a large account. So, I was only
+00:15:40.160 taking a small amount of it every month
+00:15:41.880 to
+00:15:42.720 to to to make me relaxed like that. I
+00:15:44.440 think most people will struggle to live
+00:15:46.120 full-time off
+00:15:47.520 off um purely off trade trading returns
+00:15:50.079 just for the psychological reasons, if
+00:15:51.560 nothing else.
+00:15:54.040 But
+00:15:55.480 For example, you have a very bad day.
+00:15:57.600 What are we
+00:15:58.640 a very bad day is for you? For example,
+00:16:00.200 you are losing, I don't know, 2% or 3%
+00:16:02.240 on a sudden day.
+00:16:03.560 And
+00:16:04.640 you are meeting your friends.
+00:16:06.520 Would your friends be able to tell
+00:16:09.079 that you are having a bad day?
+00:16:11.000 I I'll be honest with you. So, this is
+00:16:12.720 something that a habit I've managed to
+00:16:14.040 get into over time. So, when I first
+00:16:15.520 started trading, I wasn't too kind of
+00:16:17.680 comfortable you know, especially trust,
+00:16:19.600 right? You know, I've written all the
+00:16:21.040 code myself, and and um although the
+00:16:23.520 basic strategies were the same we were
+00:16:25.440 using as a at AHL at the time,
+00:16:27.760 um and I had a degree of trust in them,
+00:16:30.160 um I was still uncertain about my
+00:16:31.560 implementation. So, I did check my P&amp;L
+00:16:33.400 every day.
+00:16:34.600 But but over time I've got to the point
+00:16:36.640 where I only really look at it if
+00:16:38.200 there's a lot of stuff going on in the
+00:16:40.040 market. So,
+00:16:41.520 you know, the last couple of months I
+00:16:43.600 have been checking it more regularly.
+00:16:45.760 Um partly because there was a very good
+00:16:47.920 run-up um in in trend following
+00:16:50.320 performance um because of the the well,
+00:16:52.720 the metals actually, silver and gold.
+00:16:55.079 Um and then obviously we've had the the
+00:16:56.560 shock from crude oil the last couple of
+00:16:58.160 weeks. Um and that's obviously affected
+00:17:00.079 equities and bonds as well as
+00:17:02.079 second-order effects. So,
+00:17:03.959 um I have I have was I've been checking
+00:17:06.199 my P&amp;L a bit more, but but no, I it's on
+00:17:09.480 average I probably check it maybe once a
+00:17:11.359 week, but I could easily go for a month
+00:17:13.439 without looking at it, to be honest.
+00:17:15.520 So, not only would my friends not be
+00:17:17.359 able to tell, I wouldn't be able to tell
+00:17:18.400 either.
+00:17:19.959 Good.
+00:17:21.439 You said
+00:17:22.880 uh
+00:17:23.439 something about uh mixing the signals
+00:17:25.679 together, like trend following mean
+00:17:27.160 reversion, uh long-term versus
+00:17:29.400 short-term. How do you think about
+00:17:31.480 diversification between the signals? How
+00:17:33.440 do you think about portfolio
+00:17:34.440 construction? I'm a big I'm a big fan of
+00:17:36.640 diversification, uh for sure.
+00:17:39.080 Um you tend to get more diversification
+00:17:41.600 um across instruments rather than within
+00:17:43.360 instruments.
+00:17:45.360 By which I mean um you know, if you sort
+00:17:48.679 of start with just a simple trend
+00:17:50.760 following system on say the S&amp;P 500, and
+00:17:52.640 you add a whole bunch of other things as
+00:17:54.240 well,
+00:17:55.200 um if you're really lucky, you might
+00:17:57.320 increase your expected performance by
+00:18:00.320 80, possibly 100%.
+00:18:02.600 Um but if I go from
+00:18:05.400 trading just the S&amp;P to trading the 200
+00:18:08.240 or so instruments I have in my full
+00:18:09.840 portfolio, then it's more like a fourth
+00:18:12.280 four- or five-fold improvement in
+00:18:13.800 performance.
+00:18:15.240 Um in in expected performance, anyway.
+00:18:17.240 So, so there's a, you know, a much
+00:18:19.200 better improvement of performance from
+00:18:22.000 diversifying across lots and lots of
+00:18:23.720 instruments.
+00:18:25.080 Um which is a problem if you are trading
+00:18:28.880 futures and you've got a relatively
+00:18:29.960 small account like I have because
+00:18:32.280 um futures have big kind of minimum
+00:18:34.000 contract sizes,
+00:18:35.480 um a lot of them. Um and that means it's
+00:18:37.440 hard to diversify um across instruments
+00:18:40.360 with unless you've got
+00:18:42.159 you need to really have 50, 100 million
+00:18:44.080 dollars, to be honest, which is happy I
+00:18:46.000 don't quite have.
+00:18:47.240 Um so, I've got some um fancy fancy
+00:18:49.760 optimization that that kind of helps a
+00:18:51.480 little bit with that, but um but
+00:18:53.800 yeah. So, so so how are how are you
+00:18:55.640 dealing with the surrounding error?
+00:18:58.960 Yeah, so basically what I do is um
+00:19:02.320 this I'll try to make this as
+00:19:03.960 untechnical as possible, but essentially
+00:19:05.720 I form a portfolio of what I'd want my
+00:19:07.600 positions to be if I could um take
+00:19:11.480 non-integer positions, which you can't
+00:19:13.640 do in futures.
+00:19:14.960 So, I my my portfolio might say, &quot;Oh,
+00:19:16.679 you should own 0.0333
+00:19:19.320 Japanese government 10-year bond
+00:19:21.360 contracts,&quot; say.
+00:19:23.320 And then I have an optimization process
+00:19:25.520 that will basically look at that
+00:19:26.960 portfolio and find the portfolio that
+00:19:29.679 matches most closely to it, um but has
+00:19:32.960 the the property that that I can only
+00:19:35.440 have integer contracts. And what that
+00:19:37.480 would probably do is say, &quot;Well, you
+00:19:38.520 know what? Korean 10-year bond futures
+00:19:41.000 are quite correlated with Japanese
+00:19:42.360 government bond futures, um and they
+00:19:44.520 haven't got a particularly large
+00:19:46.480 contract size, whereas the Japanese
+00:19:48.600 government bond contract's got a like a
+00:19:50.320 1.4 million dollar notional, I think.
+00:19:52.960 Um so so I'll buy instead of buying
+00:19:55.240 0.033 Japanese government bonds, we'll
+00:19:57.760 buy one
+00:19:58.920 Korean 10-year bond, and it would do
+00:20:00.440 that across the whole portfolio. Um so
+00:20:02.800 instead of having 200 positions, which
+00:20:04.680 are all sort of 0.03 and 0.56 and lots
+00:20:08.480 of decimals, um I'd have maybe 30 or 35
+00:20:12.120 or maybe 40 positions that are just
+00:20:14.280 round numbers, which I can actually
+00:20:15.600 hold.
+00:20:16.600 Um so that that happens on a a daily
+00:20:18.560 basis, basically.
+00:20:20.560 So practically you are in two
+00:20:21.840 optimizations. First you find your
+00:20:23.560 optimal portfolio, and then you are find
+00:20:25.440 the portfolio which is the closest in
+00:20:27.920 some Uh can't Well, yes and no, in the
+00:20:30.640 sense that um the the the the sec the
+00:20:33.280 first finding the optimal portfolio is
+00:20:35.360 not really not it's not actually an
+00:20:36.800 optimization. Don't That's not formally
+00:20:38.480 an optimization, so um that that's just
+00:20:41.160 going to be essentially multiplying lots
+00:20:43.920 of forecasts by some um scaling weight
+00:20:46.840 uh weights that risk weight risk
+00:20:48.600 weightings that I've already got, and
+00:20:50.520 which remain fixed.
+00:20:52.160 Those risk weights, of course, will have
+00:20:53.480 been found with an optimization, but
+00:20:54.960 that's an offline process that happens
+00:20:56.480 very irregularly, like maybe every
+00:20:58.200 couple of years or something on average.
+00:21:00.360 Um so so I actually only run on a
+00:21:02.560 day-to-day basis, I only run one actual
+00:21:04.200 optimization.
+00:21:06.120 Okay. [snorts]
+00:21:06.920 Uh so in this one actual optimization,
+00:21:09.600 if I understand you correctly,
+00:21:11.400 uh you use some measure of distance
+00:21:13.040 between two portfolios. One uh an ideal
+00:21:16.200 portfolio, which is expressed in real
+00:21:18.640 numbers like 0.0333
+00:21:21.480 of the Japanese government bond
+00:21:22.720 contract, and another one is in integer
+00:21:25.080 numbers uh which you can actually trade.
+00:21:28.080 Yeah. That's that's Yeah, that's pretty
+00:21:30.200 much it. Yeah.
+00:21:31.360 All right. Now, uh do you use uh some
+00:21:33.960 kind of uh volatility scaling or
+00:21:36.160 volatility targeting?
+00:21:38.400 Yeah, so um all of my positions are
+00:21:42.440 basically
+00:21:43.960 scaled so that um on average they would
+00:21:47.440 all hit a given
+00:21:49.520 uh annualized volatility.
+00:21:51.760 Um and then my system as a whole is as
+00:21:54.640 sort of additional leverage factor
+00:21:56.200 applied, because obviously
+00:21:58.280 the less unless my positions were
+00:21:59.800 perfectly correlated, I will always
+00:22:01.480 undershoot that because of
+00:22:02.400 diversification effects.
+00:22:04.400 Um so, you know, if if two assets have
+00:22:06.960 um a zero correlation,
+00:22:09.840 um then you'll undershoot your risk by
+00:22:11.960 the square root of two. So, instead of
+00:22:13.960 having risk if especially your risk
+00:22:15.360 target is 14.14%,
+00:22:18.040 which obviously is a very odd number
+00:22:19.360 chosen deliberately,
+00:22:20.880 um then you and you had two assets that
+00:22:22.600 were independent, then your realized
+00:22:24.480 risk in your portfolio, assuming they
+00:22:26.000 were equally weighted, would be 10%,
+00:22:28.000 which is 14.14 divided by the square
+00:22:30.240 root of two.
+00:22:31.320 So, I have a number like the square root
+00:22:32.880 of two. It's actually more like um
+00:22:35.480 four
+00:22:36.560 or maybe even six um that sort of
+00:22:39.320 normalizes that out. Um but but yes. So,
+00:22:42.560 yes, I am it's on every instrument then
+00:22:46.000 forming an estimate of what I think the
+00:22:47.520 future volatility is going to be, and
+00:22:48.880 then scaling the position inversely so
+00:22:50.600 that I hit a vol target.
+00:22:54.160 Uh how do you forecast volatility on uh
+00:22:57.800 on what kind of windows? Um yeah, so so
+00:23:00.360 I use um like ba- broadly speaking, it's
+00:23:02.960 like the last month of volatility.
+00:23:05.200 Um but I also have a mean reversion
+00:23:07.840 component. So, volatility tends to be
+00:23:10.560 kind of um
+00:23:11.880 um sort of stable in the short run. So,
+00:23:14.480 the a very good estimate of next month's
+00:23:16.640 volatility is last month's volatility.
+00:23:18.960 But it also has a mean reversion
+00:23:20.000 component. So, vol- volatility is
+00:23:21.520 currently very high, it will tend to
+00:23:23.679 mean revert back to a lower level. So,
+00:23:25.960 it So, I have a a short-term volatility
+00:23:28.080 measure combined with a a a long much
+00:23:30.160 longer look back that acts as a sort of
+00:23:32.240 mean reversion. So,
+00:23:33.920 um you know, but but it's mainly so-
+00:23:36.440 sort of mainly weighted towards the more
+00:23:38.440 recent volatility of about a month,
+00:23:40.720 which is if if you look at some You can
+00:23:42.640 do some graphs and sort of compare
+00:23:44.200 different windows, and for my average
+00:23:46.280 holding period, that's roughly the sweet
+00:23:47.840 spot. Um
+00:23:49.600 if you had a shorter window, you might
+00:23:51.520 want to
+00:23:52.400 bring that window down a little bit, but
+00:23:54.560 but broadly speaking, that that's
+00:23:56.520 roughly where most, you know, where you
+00:23:58.120 should be.
+00:23:59.280 One month long window uh
+00:24:02.600 would make your volatility estimates
+00:24:04.720 very very noisy, and as a result, you
+00:24:07.760 will be practically trading this noise.
+00:24:10.560 Um so I'm I'm using an exponentially
+00:24:13.400 weighted window, so that smooths it to
+00:24:15.840 an extent.
+00:24:17.440 Um and um I've also I don't I've done
+00:24:19.600 some work, and basically um
+00:24:23.160 um
+00:24:24.400 well, okay. So, there's a couple of
+00:24:25.800 things. One is I've done some work that
+00:24:28.240 so shows and I should have showed proved
+00:24:30.440 to myself that the if I was to say
+00:24:32.520 lengthen that volatility estimate, like
+00:24:34.200 you say,
+00:24:35.440 it would have no effect on the final
+00:24:37.600 turnover of my system, because that's
+00:24:39.679 dominated essentially by the turnover of
+00:24:41.520 my forecasts.
+00:24:43.640 Um not sure if I'm explaining that well,
+00:24:45.880 but but basically, lengthening my vol
+00:24:48.120 window would not actually help in terms
+00:24:49.960 of reducing turnover. It would it would
+00:24:51.760 have no effect at all.
+00:24:53.320 Um so it's better to set it where I can
+00:24:55.200 get the optimal volatility forecast,
+00:24:56.640 which is about a month.
+00:24:58.120 The other thing to say is that that I've
+00:24:59.560 got um like a sort of buffering on my
+00:25:02.200 position final positions, so I won't
+00:25:04.480 change my positions if there's only a
+00:25:06.000 small change in the
+00:25:08.120 target position.
+00:25:09.880 Um so that means um that, you know, if
+00:25:12.760 if the forecast only changes by a little
+00:25:14.800 bit or the volatility estimate only
+00:25:16.040 changes by a little bit, then the
+00:25:17.440 position will stay the same. So, that
+00:25:18.760 also dampens turnover down.
+00:25:20.840 So, the combination of those two things
+00:25:22.320 means that that I disagree with you.
+00:25:24.857 >> [laughter]
+00:25:25.440 >> Okay, do
+00:25:26.560 >> one month is fine, and and lengthening
+00:25:28.400 it to to to reduce turnover would bring
+00:25:30.960 no benefits, and
+00:25:32.360 probably costs as well.
+00:25:34.440 Uh it's interesting, because uh if if
+00:25:36.560 you think about calm times when nothing
+00:25:38.520 is happening in the market, then it
+00:25:40.560 doesn't really matter. Uh when you have
+00:25:42.920 a month like April 2025 or March 2026,
+00:25:48.679 uh it probably matters a lot. And a more
+00:25:51.520 conservative volatility forecast will
+00:25:53.960 surely uh make you trade less.
+00:25:57.560 Um
+00:25:58.800 Well, no, because if you think about
+00:26:00.360 those two examples, those were examples
+00:26:02.640 also where my forecasts were changing
+00:26:04.120 very quickly.
+00:26:06.360 So, you know, a huge amount of my
+00:26:08.120 trading was called by caused by my
+00:26:09.560 forecast changing.
+00:26:11.160 Very little was caused by, you know, in
+00:26:13.040 comparison, the volatility had very
+00:26:14.600 little effect. The only time the
+00:26:16.320 volatility is going to have an effect
+00:26:18.560 is if you have a really weird corner
+00:26:20.120 case where your forecast remains
+00:26:22.320 unchanged,
+00:26:23.800 but let's say your volatility take Just
+00:26:25.760 say you Imagine your volatility doubles.
+00:26:27.480 Your volatility estimate doubles, right?
+00:26:29.440 I can easily imagine that. Yeah, so I'm
+00:26:31.440 let's say I'm let's suppose your
+00:26:32.520 volatility doubles. So, which you know,
+00:26:34.560 over a month could could I think it's
+00:26:37.480 quite likely volatility has doubled
+00:26:38.960 easily doubled in many markets, both in
+00:26:41.000 the last month, but also last April.
+00:26:43.760 But so you've got a situation where your
+00:26:45.400 volatility has doubled, but where
+00:26:47.040 nothing at all has happened to the
+00:26:48.280 price.
+00:26:50.800 Because the price the price has the pri-
+00:26:53.560 If the price has done something crazy,
+00:26:55.960 then the forecast would have changed as
+00:26:57.760 well. And that's going to lead to much
+00:26:59.560 more trading than the volatility
+00:27:00.679 changing. So, I I'd argue it's a very
+00:27:03.200 tiny edge case where
+00:27:05.760 you know, you somehow have something
+00:27:07.120 happen that has no effect on your
+00:27:09.000 forecast whatsoever, the quantum of your
+00:27:10.760 forecast. The only thing I could think
+00:27:12.720 of would be if if the market suddenly
+00:27:14.400 started um
+00:27:16.160 veering Actually, I can't think of any
+00:27:18.000 example, to be honest, where where where
+00:27:20.240 the you know, we
+00:27:21.800 if I'm you the where
+00:27:24.480 which just seems unlikely, like you
+00:27:26.560 know, maybe for an individual if for an
+00:27:28.800 individual um trading rule that that
+00:27:31.320 doesn't have price as a direct input, so
+00:27:33.280 maybe carry.
+00:27:34.679 So, conceivably,
+00:27:37.480 uh
+00:27:38.160 even carry wouldn't wouldn't happen, to
+00:27:39.720 be honest. Yeah, I'm struggling to think
+00:27:41.480 of a of a case where in a market the
+00:27:43.360 volatility doubles, but the had that had
+00:27:45.440 with my forecast remain completely
+00:27:46.920 unchanged. I can't think of one. So, I
+00:27:49.560 think I think it's not something to
+00:27:50.600 worry about, to be honest.
+00:27:52.320 Okay, uh actually I can think about some
+00:27:54.200 examples. Uh let's imagine
+00:27:56.080 >> I'm I'm curious. I'm I'm fascinated with
+00:27:57.760 this discussion. Give me any
+00:27:59.439 >> [laughter]
+00:28:00.600 >> Okay. Uh so, uh let's imagine that
+00:28:02.880 volatility halves.
+00:28:04.440 Yeah.
+00:28:04.760 >> Uh
+00:28:05.520 So, your position would double. Your
+00:28:07.360 position would double. Yes.
+00:28:09.600 Uh
+00:28:10.160 and uh
+00:28:11.720 uh let's imagine that at the same time,
+00:28:14.080 uh you believe that you are currently in
+00:28:16.920 the trend following mode. So, the the
+00:28:19.960 >> What What So, so Okay, yes, I'm trend
+00:28:22.400 following. Yeah. You are trend
+00:28:23.600 following. Yeah.
+00:28:25.120 Uh volatility halves, so uh
+00:28:27.280 slowly slowly, your uh market is going,
+00:28:30.880 let's say, up for the sake of argument.
+00:28:33.440 Yeah.
+00:28:34.360 Very calmly, therefore, volatility goes
+00:28:36.200 down, right?
+00:28:37.600 Uh and uh you are doubling your
+00:28:39.880 position, not because your trend is
+00:28:41.880 changing. Your trend is not changing.
+00:28:44.000 It's It has remained pretty much
+00:28:45.320 constant.
+00:28:46.000 >> Yeah, but I try Sorry to interrupt you,
+00:28:48.080 but but there's actually second order
+00:28:49.520 effect here, because because my trend
+00:28:50.919 signals are also risk adjusted.
+00:28:53.240 Um so if the market started going up the
+00:28:55.640 same kind of gradient, but with less
+00:28:57.760 volatility, then I would double my
+00:28:59.520 forec- uh my forecast would increase
+00:29:01.360 irrespective
+00:29:02.840 of my volatility scaling. So,
+00:29:05.480 position really is price change divided
+00:29:08.360 by volatility square a sig- you know,
+00:29:10.120 sigma squared effectively. Which Which
+00:29:12.120 Which only makes the effect I'm talking
+00:29:14.040 about more significant.
+00:29:15.200 >> Yeah, I agree. So, I was I'm I I was
+00:29:17.000 thinking of examples where um
+00:29:20.080 the the volatility increased, but you're
+00:29:22.080 right. It's I can think of scenarios
+00:29:24.080 where the volatility would reduce, but
+00:29:25.720 the forecast would remain unchanged. Um
+00:29:28.480 so that's where I think I would sort of
+00:29:30.720 say that the longer-term volatility
+00:29:33.280 estimate comes in, because if if
+00:29:35.200 volatility gets Let's just talk in like
+00:29:37.760 about the S&amp;P, because we kind of have
+00:29:39.440 an intuition as to where the vol should
+00:29:40.880 be on that, right? Say the vol on the
+00:29:42.800 S&amp;P goes down to, say, 8%
+00:29:45.960 estimated,
+00:29:47.480 um then my my vol my actual vol estimate
+00:29:51.520 would be higher than that. It might be
+00:29:52.840 like 12% so because because I'm using
+00:29:56.120 I'm bringing in a longer term vol for
+00:29:57.640 the S&amp;P of like an average of 16% or 18%
+00:30:01.400 or something that that's going to pull
+00:30:02.520 that one up.
+00:30:03.800 So that that would result in the the um
+00:30:06.360 positions not increasing by as much as
+00:30:08.080 much as you might expect.
+00:30:09.920 Um but yeah, I mean so if I if I change
+00:30:13.520 my if I change my vol I mean ultimately
+00:30:15.720 what am I trying to do? I'm trying to
+00:30:17.080 predict volatility, right?
+00:30:19.040 The best estimate of volatility over the
+00:30:20.880 next 30 days
+00:30:23.280 is is the last is broadly speaking the
+00:30:26.360 last 30 days.
+00:30:28.040 So if if I'm if volatility has fallen to
+00:30:32.560 the extent that my position's increasing
+00:30:34.120 like you say
+00:30:35.400 then the correct thing to do is to
+00:30:36.920 increase my position.
+00:30:39.480 Um now I we we you know the original
+00:30:42.080 discussion was you were saying it would
+00:30:43.320 lead to more trading costs. Well
+00:30:45.160 actually the example you've described
+00:30:46.520 where volatility falls a lot and prices
+00:30:50.320 kind of continue to trend up.
+00:30:52.440 I would imagine that would probably
+00:30:53.680 happen quite slowly so that wouldn't
+00:30:55.640 lead to a trading cost. I think the
+00:30:57.880 trading cost it is more is
+00:31:00.240 you know trading costs due to volatility
+00:31:02.560 estimates being too short are much more
+00:31:04.160 likely for the if there's a you know if
+00:31:05.960 the volatility spikes, right? If there's
+00:31:08.280 a sudden shock to the market the market
+00:31:09.640 goes crazy
+00:31:11.120 and you'd then cut your position very
+00:31:12.720 quickly because the vol estimate has
+00:31:14.120 increased increased. Um so you know
+00:31:17.120 length lengthening your vol vol estimate
+00:31:19.000 isn't really going to change your
+00:31:20.000 behavior when when markets get calmer
+00:31:22.000 because they tend to get calmer slowly.
+00:31:24.520 Uh not always, right? Again, if you
+00:31:26.960 remember and I'm sure you do remember
+00:31:29.880 April 25th post liberation day
+00:31:33.520 the market went berserk
+00:31:36.200 immediately after the announcement but
+00:31:38.480 then when President Trump announced that
+00:31:41.240 it was all pretty much a joke the market
+00:31:44.120 calmed very quickly.
+00:31:46.240 Well it calmed and actually if you look
+00:31:47.880 at the price it basically did a V-shape,
+00:31:49.560 right? Yes. So the volatility estimate
+00:31:52.200 what the volatility estimate would have
+00:31:53.200 done would have been would have gone
+00:31:54.240 would have done that
+00:31:55.880 and then come back down again.
+00:31:57.720 Yes. Yeah. So you would have yeah you
+00:31:59.800 would have cut you would have cut
+00:32:01.480 yeah.
+00:32:02.400 Um well in my case quite quickly cuz
+00:32:04.320 I've got a one month rolling window. So
+00:32:07.120 so during that that period you would cut
+00:32:09.600 your positions.
+00:32:11.120 Yeah.
+00:32:12.120 Um you'd cut your positions actually for
+00:32:13.440 three for for for three reasons if you
+00:32:15.920 like. The two two reasons because of the
+00:32:18.760 two volatilities on the denominator
+00:32:20.600 we've already discussed cuz the
+00:32:22.240 volatility's gone up so broadly speaking
+00:32:24.120 cut your position by vol squared. But
+00:32:26.280 also if you're a trend follower as you
+00:32:28.920 know you would have probably been long
+00:32:30.440 going into that. We would have cut your
+00:32:32.120 position drastically because because of
+00:32:34.160 the market moved against you.
+00:32:36.040 Um and then because the price did that
+00:32:38.360 your trend signal you'd coming out of
+00:32:40.040 that would be probably getting close to
+00:32:42.640 flat anyway.
+00:32:44.200 So the correct position to have would be
+00:32:46.120 a zero or come you know ultimately would
+00:32:47.840 have been a zero position.
+00:32:49.640 Um so the the fact that you reduce your
+00:32:51.760 position drastically cuz of vol spiking
+00:32:54.160 I don't think it's the the end of the
+00:32:55.679 world.
+00:32:56.800 Um Okay, yeah. I mean ultimately you you
+00:32:59.000 know we can look at individual cases
+00:33:00.360 where the correct behavior would be to
+00:33:01.640 do something else but the whole point of
+00:33:03.040 this about systematic trading is you
+00:33:04.600 look at a a back test which in my case
+00:33:06.320 is 56 years long.
+00:33:08.160 Um and you do whatever is the correct
+00:33:09.679 thing to do over the entire back test
+00:33:11.200 not not just kind of focusing on
+00:33:13.560 little events here and there because to
+00:33:15.280 be honest that's how you end up over
+00:33:16.600 fitting your system which we can spend
+00:33:18.120 many hours talking about if you want.
+00:33:20.520 Uh sure. Uh nevertheless I would like to
+00:33:23.160 dwell a little bit on April 25th because
+00:33:27.000 that that event that month was a blow in
+00:33:29.960 the face of trend following managers.
+00:33:32.840 Practically all of them lost uh tons of
+00:33:35.040 money at the time and uh this also led
+00:33:38.240 to some increased doubts of
+00:33:41.280 institutional investors not only
+00:33:42.720 institutional of many investors Yeah.
+00:33:45.000 about trend following strategies and
+00:33:46.720 their role in their portfolios. You know
+00:33:49.000 that trend following strategies have
+00:33:51.040 been sold as crisis alpha thanks to the
+00:33:54.200 brilliant phrase coined by Katie
+00:33:55.960 Kaminski. Yeah.
+00:33:58.080 But here is the crisis.
+00:34:00.400 There is alpha but it's negative alpha.
+00:34:03.400 It hurts the portfolio even more exactly
+00:34:05.880 at the time when people expected it
+00:34:08.040 would help them.
+00:34:10.520 Uh
+00:34:11.639 So what do you think about that? Oh I
+00:34:13.719 think so many things.
+00:34:16.159 Um so I I I mean
+00:34:18.719 I think it's um
+00:34:20.399 I mean I'm not going to get into a
+00:34:21.679 discussion with what semantics Katie's
+00:34:24.040 used cuz I like I like Katie and we're
+00:34:25.600 good we're good friends
+00:34:27.239 um
+00:34:28.159 but I think it's a mistake to kind of
+00:34:30.639 put trend following into the same bucket
+00:34:32.520 as something like you know a sort of
+00:34:34.480 pure tail hedging strategy
+00:34:36.800 um which would you know for sure make
+00:34:39.280 make money when markets move against you
+00:34:42.320 but the cost of that of course is that
+00:34:43.840 on average those strategies will
+00:34:45.239 probably lose money when times are good,
+00:34:46.879 right?
+00:34:48.040 So trend following's more a strategy
+00:34:49.560 that in the right kind of crisis
+00:34:52.440 will will make money. Um now obviously
+00:34:55.440 any any crisis that you know what's
+00:34:57.920 what's a good crisis a trend following?
+00:34:59.520 Well a good crisis a trend following is
+00:35:00.880 where
+00:35:01.960 you know that the crisis break as I've
+00:35:03.600 discussed the crisis kind of breaks
+00:35:05.120 gradually and there's a slower
+00:35:06.240 realization and then
+00:35:08.160 the realization builds the market
+00:35:09.600 continues moving in the other direction.
+00:35:11.680 Um so that I described 2008 to you
+00:35:14.440 perfectly there I think.
+00:35:16.240 Um the worst kind of crisis for trend
+00:35:18.120 following is where there's a brief
+00:35:19.440 episodic oh my god the world's going to
+00:35:21.480 end
+00:35:22.600 and and and um you know so the
+00:35:24.720 everything's going fine and then there's
+00:35:25.920 a sudden sudden change in sentiment
+00:35:29.120 and then worse than that a sudden change
+00:35:31.280 in sentiment in the reverse direction
+00:35:32.920 like a like a what less a week later or
+00:35:34.920 whatever it was if you speak about that
+00:35:36.680 sort of instance.
+00:35:38.120 Um so there's not really any way to um
+00:35:42.040 to sort of change your trend following
+00:35:44.480 strategies to cope with that kind of
+00:35:46.600 event to be honest.
+00:35:48.200 Um all you can do is for example ensure
+00:35:50.680 you've got sufficient diversification
+00:35:52.120 across um say speed
+00:35:54.359 um because certain trend following
+00:35:56.359 strategies would have been whipsawed by
+00:35:58.200 that, right? So if you're trading very
+00:35:59.359 fast trend following and you you
+00:36:00.920 basically would have sold you know you'd
+00:36:02.280 have sold at the bottom of that the
+00:36:03.960 downward V and you'd have bought the top
+00:36:05.400 you you'd have got smashed to pieces.
+00:36:07.960 Um people who were trading very slow
+00:36:09.600 trend would have
+00:36:10.800 would have
+00:36:11.640 almost not noticed it cuz they barely
+00:36:13.120 would have adjusted their positions.
+00:36:15.359 Um so that that's kind of you know you
+00:36:18.040 can't really design the stuff out. You
+00:36:19.560 can only make your system robust to as
+00:36:21.120 many different kinds of environments as
+00:36:22.440 you possibly can.
+00:36:23.840 Um so that means basically um you you
+00:36:26.680 you know if you want to have trend
+00:36:27.760 following in your portfolio
+00:36:29.640 as a diversifier I would say a what I
+00:36:32.880 would call an average diversifier. So
+00:36:34.320 rather than focusing on tail events
+00:36:35.720 saying well on average
+00:36:37.520 the correlation of trend following with
+00:36:39.359 many other strategies is low.
+00:36:42.680 Um over over long periods of time
+00:36:45.120 obviously there are periods of time when
+00:36:46.280 it would be positive. That's fine.
+00:36:48.600 Um and if you look at you know various
+00:36:51.680 crisis events various crisis regimes
+00:36:53.520 then in many of them though not all of
+00:36:55.359 course
+00:36:56.440 um it has tended to perform well. Um but
+00:36:59.520 that doesn't mean it's a substitute for
+00:37:01.120 pure tail hedging.
+00:37:02.680 Um I mean of course one of the other
+00:37:04.200 things is that if you look at I'm not
+00:37:06.440 sure I've not looked at indices overall
+00:37:08.320 but
+00:37:09.280 um if you look at my own performance
+00:37:10.840 from like April the 20th to today I've
+00:37:14.280 had one of my best
+00:37:15.960 you know years basically. Not quite a
+00:37:17.880 year now but whatever it is getting up
+00:37:20.000 to 11 months. Um so anyone who kind of
+00:37:22.640 did at that point say
+00:37:24.800 oh trend following's you know rubbish
+00:37:26.400 cuz it's lost a chunk of money I'm going
+00:37:28.600 to reduce my get out of my position
+00:37:30.200 entirely that would have as it turns out
+00:37:31.640 been a mistake.
+00:37:33.080 Um that's not for me to that's not
+00:37:34.560 because I'm necessarily defending trend
+00:37:36.000 following I just think that people
+00:37:37.160 should make asset allocation decisions
+00:37:38.840 based on lots of data rather than on
+00:37:40.560 just on individual events and short
+00:37:42.680 periods of time which obviously may or
+00:37:44.720 may not be favorable for a given asset
+00:37:46.240 class
+00:37:47.280 or strategy.
+00:37:49.400 Uh what do you think about a number of
+00:37:51.800 papers which were released around last
+00:37:54.880 summer some of
+00:37:59.680 where people were
+00:38:01.480 trying to say that actually you know
+00:38:04.480 what trend following strategies tend to
+00:38:06.600 perform well after sharp drawdowns.
+00:38:10.880 In this instance they happen to be
+00:38:12.520 right.
+00:38:13.880 Yeah.
+00:38:15.120 But I I so I've done some work on this
+00:38:17.520 myself so I've looked at basically what
+00:38:19.520 you want to look at is like the auto
+00:38:20.520 correlation properties of a strategy at
+00:38:22.359 different time intervals. Um now one
+00:38:24.840 slightly one thing you got to be careful
+00:38:26.720 is if you do this using public funds
+00:38:29.480 um the the the sort of um
+00:38:32.600 the the the fact that you don't pay
+00:38:34.280 performance fees in a drawdown actually
+00:38:37.080 introduces some auto correlation bias.
+00:38:39.760 If you strip that out then the results
+00:38:41.800 you but that I got personally are very
+00:38:43.960 weak indeed. So it doesn't look to me
+00:38:46.200 like there's really
+00:38:48.480 you know enough evidence to say oh yes
+00:38:50.880 you know the best time to buy a trend
+00:38:52.320 following fund is if it's strategy is if
+00:38:54.280 it's gone down in the last 12 months or
+00:38:55.800 if it's you know
+00:38:57.520 gone up in the last month or any other
+00:38:59.680 thing like that. I just you know
+00:39:01.880 we're talking about relatively long
+00:39:04.280 periods of time.
+00:39:05.760 I don't think anyone's suggesting you
+00:39:06.960 should be moving in and out of your
+00:39:07.920 funds once a month. So you know you need
+00:39:09.960 to look at auto correlation properties
+00:39:11.640 over much longer periods of time like at
+00:39:13.240 least a year.
+00:39:14.960 There just aren't that many data points
+00:39:16.760 even with a 56 year back test. There
+00:39:18.680 aren't that many data points and the
+00:39:20.400 effect is so weak that I personally
+00:39:23.560 don't really you know
+00:39:25.560 it's a kind of a nice marketing thing to
+00:39:27.120 say and and and and but but I think
+00:39:29.040 there's a big difference between finding
+00:39:30.440 a statistically significant effect and
+00:39:32.120 and look and looking at maybe sort of
+00:39:34.359 eight or nine episodes and saying well
+00:39:35.880 in most of these episodes it did well
+00:39:37.280 afterwards.
+00:39:38.840 That's just my opinion.
+00:39:40.440 Yeah. Uh actually my opinion is very
+00:39:42.280 similar and we also ran some research on
+00:39:44.240 this and
+00:39:45.640 unsurprisingly its results are very
+00:39:47.520 similar to yours. Yeah. Which is why I
+00:39:49.880 was surprised to see this flood of
+00:39:51.800 papers saying the opposite. I thought
+00:39:54.320 okay.
+00:39:54.640 >> you know, you asked me what the 150
+00:39:56.320 people are doing. Well, one of the
+00:39:57.240 things they're doing is trying to get
+00:39:58.440 people to either stay in or buy the
+00:39:59.840 fund. Whereas, you know, I don't have to
+00:40:01.560 do that. My my own my one investor is
+00:40:03.600 happy with the fund and is happy to stay
+00:40:05.680 in it. So, I don't need to write papers
+00:40:07.040 convincing myself that I should carry on
+00:40:08.680 doing this thing. I I Yeah, I mean
+00:40:11.600 I think it's as a general rule if you
+00:40:14.360 know, if you're writing a paper saying
+00:40:15.720 well, you should not panic and get out
+00:40:17.920 of something just cuz of a short period
+00:40:19.560 of poor performance
+00:40:21.240 then that that's fine. I think that's
+00:40:23.000 that's absolutely a message that we
+00:40:24.360 should be selling to everybody. If you
+00:40:27.400 if you feel you need to go further and
+00:40:28.880 say well, it turns out that after a
+00:40:30.320 period of poor performance you should be
+00:40:31.800 such even better.
+00:40:33.360 Well, to me that's
+00:40:34.960 you know, I can't find evidence enough
+00:40:36.880 evidence of that myself and and
+00:40:39.120 it that
+00:40:40.400 sort of level of argument is not to
+00:40:42.160 persuade me, but I can understand them
+00:40:43.680 why it would be required to persuade,
+00:40:45.360 you know, some institutional investors
+00:40:47.000 who
+00:40:47.960 obviously felt they needed to be told
+00:40:49.160 that story, but it's not a story I need
+00:40:51.240 to be told. So.
+00:40:53.240 Okay.
+00:40:54.320 Now, let's talk about regimes. There was
+00:40:56.280 a major regime shift in 21 22. I'm not
+00:40:59.760 sure if we are surviving a regime shift
+00:41:02.040 now.
+00:41:03.160 How do you think about regime shifts?
+00:41:05.360 How do you measure it? How do you
+00:41:07.200 reallocate between trend following and
+00:41:08.800 mean reversion?
+00:41:10.320 I don't.
+00:41:12.160 I don't do any of those things.
+00:41:14.840 So, you just have stable allocation
+00:41:17.760 same volatilities basically of all pairs
+00:41:20.760 of types of type of strategy where you
+00:41:23.040 put same same constant amount of risk.
+00:41:25.480 So, I've I've looked at I've looked at
+00:41:27.520 regimes a lot. I've found two very weak
+00:41:32.360 um
+00:41:33.640 regimes.
+00:41:34.960 Um
+00:41:35.640 One specifically in fixed income related
+00:41:37.640 to interest rate levels and changes. Um
+00:41:40.760 but that was when I was just trading
+00:41:42.040 fixed income.
+00:41:43.560 Um and that's pretty weak. Um and I
+00:41:46.320 found a a better and more consistent one
+00:41:49.760 related to volatility. Back to our
+00:41:51.480 favorite subject.
+00:41:52.880 Um and basically
+00:41:54.760 it seems that
+00:41:56.480 trend following quite strongly and carry
+00:41:59.360 to an extent although not as much does
+00:42:01.280 seem to perform better when volatility
+00:42:03.440 when like a lower vol regime. Like in a
+00:42:05.680 quieter regime.
+00:42:07.520 Um so, I'm reminded actually I was at
+00:42:10.000 conference in Oxford and this is back
+00:42:11.880 when I was working for HCL and the
+00:42:13.160 professor came up to me and said, &quot;How
+00:42:14.640 are you guys doing? The market's been
+00:42:15.960 very volatile recently. Surely you've
+00:42:17.480 made money.&quot; I said, &quot;Well,
+00:42:18.960 unfortunately it was the wrong kind of
+00:42:20.320 volatility.
+00:42:21.800 Um and you know, April last year was the
+00:42:23.800 wrong kind of volatility as well.
+00:42:26.160 So, so it's you know, not necessarily
+00:42:28.120 the case that you'd think that a
+00:42:30.200 strategy that expected divergence would
+00:42:32.520 want high high risk, but but actually
+00:42:34.680 what you really want is probably an
+00:42:36.680 environment where the market's very
+00:42:38.040 quietly going in one direction or the
+00:42:39.600 other. That'd be ideal.
+00:42:41.400 Um so, I I actually use that that second
+00:42:43.800 effect. I do actually have that as a
+00:42:45.400 regime. So, what that would do is
+00:42:48.080 essentially attenuate and and sort of
+00:42:50.240 turn up or turn down
+00:42:52.240 within a range not completely. So, we're
+00:42:53.840 talking about the portfolio multiplied
+00:42:55.480 by 0.5 or 1.5 or somewhere in between
+00:42:57.680 the underlying signal if the the vol
+00:42:59.920 regime is particularly high or low.
+00:43:02.240 Um but otherwise, yeah, I've found no
+00:43:04.680 evidence of any other kind of exogenous
+00:43:06.440 regime or endogenous regime that that I
+00:43:10.120 you know, without sort of
+00:43:11.960 massively over fitting that that
+00:43:14.040 produces a any kind of significant
+00:43:15.800 effect. So, I I prefer to keep things
+00:43:17.840 simple and not think about regimes at
+00:43:19.480 all to be honest.
+00:43:21.960 How do you think about aging of your
+00:43:25.680 signals? What I'm going at is that you
+00:43:29.120 have a number of signals in your
+00:43:31.360 strategy. I don't know what what the
+00:43:33.840 overall sharp of your strategy get, but
+00:43:36.680 let's assume it's 0.7 0.8 or something
+00:43:39.360 like this.
+00:43:40.520 And you have a bunch of signals. When
+00:43:43.200 you combine a bunch of signals to get a
+00:43:44.960 sharp of 0.7 0.8, it means that those
+00:43:47.560 individual signals are very weak. They
+00:43:50.560 may individually have sharps of like 0.1
+00:43:53.240 0.2 and 0.1 0.2 is virtually
+00:43:56.080 indistinguishable from zero.
+00:43:58.240 So, how do you know that those signals
+00:44:01.200 have
+00:44:02.400 {quote} {unquote} stopped working?
+00:44:06.240 Yeah, so that that I'd say that numbers
+00:44:08.080 are broadly correct except that
+00:44:09.320 obviously the the 0.7 0.8 is like my
+00:44:11.440 live performance last 10 years say. In
+00:44:14.000 back test it's it's higher as you'd
+00:44:15.560 expect. Um
+00:44:17.440 and
+00:44:18.480 therefore the back tested sharps are
+00:44:20.200 also a bit higher. But but you're right.
+00:44:21.840 I think it's it's unless you've you know
+00:44:24.280 certainly at an individual signal level
+00:44:26.640 you're you're not going to be you're
+00:44:28.600 never going to have enough data to
+00:44:29.760 distinguish it from noise. Absolutely
+00:44:31.520 not.
+00:44:32.520 Um I think once you you know
+00:44:36.480 I think if you aggregate up across
+00:44:39.000 instruments maybe see look at trend
+00:44:40.520 following across 214 instruments at a
+00:44:42.359 particular speed say you're
+00:44:44.320 going to get a better sharp and
+00:44:45.640 potentially be able to distinguish it
+00:44:46.880 from zero, but
+00:44:48.400 but yeah, I I I mean this is why never
+00:44:50.560 I've never really turned anything off
+00:44:52.640 cuz there isn't statistically
+00:44:54.800 significant evidence to do this. So, to
+00:44:56.960 the the way I think about it is like
+00:44:58.160 this. If you're doing a back test in the
+00:45:00.359 correct way which means you're only ever
+00:45:01.720 using backward looking information.
+00:45:04.120 Um then you're you're the the weights
+00:45:06.600 you're allocating in your portfolio will
+00:45:08.520 only be zero if there's a significant
+00:45:10.920 evidence that something's rubbish,
+00:45:12.240 right?
+00:45:13.359 So, that means you know, not even a
+00:45:15.040 sharp of 0. It means it's going to have
+00:45:17.200 a sharp a negative sharp and a negative
+00:45:19.240 sharp big enough
+00:45:20.880 um you know, to to sort of say you
+00:45:23.080 definitely have to throw it away.
+00:45:25.040 Um and there aren't many things that I
+00:45:27.280 trade that that that have that kind of
+00:45:30.080 sharp that bad. So, I'd never probably
+00:45:32.000 never get rid of anything completely.
+00:45:34.400 Um but obviously any sort of the
+00:45:35.880 portfolio optimization will down weight
+00:45:37.560 things that have done badly. It's just
+00:45:38.920 that down weighting will be happening
+00:45:40.280 much more slowly
+00:45:41.960 and to a lot a lot less of an extent
+00:45:43.760 than than than you might expect. Um
+00:45:46.040 whereas, you know,
+00:45:47.480 discretionary traders or well
+00:45:50.080 let's call them sort of semi semi or
+00:45:52.359 semi systematic traders might look at a
+00:45:54.440 back test of a signal and say well,
+00:45:56.040 that's not worked for the last 12
+00:45:57.920 months. I'm going to turn it off.
+00:46:00.160 Um without really understanding the
+00:46:01.880 statistics of whether that's the correct
+00:46:03.520 decision or not.
+00:46:04.920 Whereas, I'm I'm sort of obsessed with
+00:46:06.760 this stuff. So,
+00:46:08.320 Um I mean it helps well, not helps, but
+00:46:12.359 obviously I think people confound what
+00:46:15.440 what I do with say what a high frequency
+00:46:17.440 trader would do where you're you're not
+00:46:19.080 talking about sharps of 0.1 0.2. You're
+00:46:20.880 talking about sharps that are sort of
+00:46:22.440 high single digits somewhere
+00:46:24.680 the the the
+00:46:26.040 the decay is real and it's happening
+00:46:27.840 over
+00:46:28.720 weeks or months.
+00:46:30.280 Um so, that means you're in a situation
+00:46:32.080 where your signal will definitely stop
+00:46:33.760 working. It will stop working quite
+00:46:36.280 quickly and you will see statistical
+00:46:38.800 evidence is working stop working quite
+00:46:40.800 quickly as well. So, it absolutely makes
+00:46:42.520 sense to have a a system so that we
+00:46:44.600 monitor these things and go well,
+00:46:46.000 actually now this is at the point where
+00:46:48.000 statistically I can turn it off cuz it
+00:46:49.520 was a sharp six strategy. Now, it's a
+00:46:51.200 sharp minus one.
+00:46:52.760 And that's a significant difference. So,
+00:46:54.480 off it goes.
+00:46:55.840 Um but yeah, I mean it's it could be
+00:46:57.720 decades before I know for sure whether
+00:46:59.720 some of my signals really aren't working
+00:47:01.160 anymore.
+00:47:02.320 Um
+00:47:03.440 and and that's just the game that that
+00:47:05.040 you play with a with you know, as you
+00:47:06.440 say with weak sharps.
+00:47:08.800 So, some people would say that you are
+00:47:11.400 you are falling in love with your
+00:47:12.560 signals. You just you know, stubborn and
+00:47:14.960 you don't want to retire them even
+00:47:17.480 though it's quite clear that these
+00:47:18.640 signals are indistinguishable
+00:47:20.600 from zero.
+00:47:21.720 >> That's an interesting point. I'd say I
+00:47:23.240 mean I can sort of see that because I
+00:47:24.920 guess if you spent time researching and
+00:47:26.480 coding something up, it's disappointing
+00:47:28.000 when it doesn't work.
+00:47:29.480 I think more of a danger actually is
+00:47:30.800 that you spent time researching and
+00:47:32.160 coding something up and then the first
+00:47:34.080 iteration of it doesn't work
+00:47:36.359 when you back test it.
+00:47:37.960 Um and then potentially you then over
+00:47:39.800 fit it to make it work cuz you don't
+00:47:41.320 want to kind of have a sunk cost of
+00:47:42.640 throwing stuff away. So, I I think
+00:47:44.240 that's probably more of a danger to be
+00:47:45.800 honest. Um it's not that I fallen in
+00:47:49.320 love with my signals, but my optimizer
+00:47:51.080 hasn't fallen out of love with them.
+00:47:52.760 That's the more correct way of saying
+00:47:54.160 it. So,
+00:47:55.200 um you know, I'm not going to delete
+00:47:56.680 anything unless I have statistical proof
+00:47:58.200 it's not working. That's unlikely to
+00:48:00.240 happen. That doesn't mean I won't down
+00:48:02.440 weight things if they do sort of stop
+00:48:04.880 working over time.
+00:48:06.640 Um but that's only ever done in a
+00:48:08.359 statistical proper statistical way
+00:48:10.400 rather than just
+00:48:11.600 flippantly turning it off cuz I don't
+00:48:13.000 like it anymore.
+00:48:15.000 Okay. How do you trade about major
+00:48:17.000 announcements about political events
+00:48:19.240 like presidential elections in the US
+00:48:21.080 for example which will have a binary
+00:48:22.960 results about binary outcome or Brexit?
+00:48:27.000 Would you keep keep trading even though
+00:48:28.840 you know that is just a coin toss?
+00:48:32.560 Um well, I'm not really betting on those
+00:48:35.040 events specifically, am I? So,
+00:48:37.440 and
+00:48:38.160 also I trade a very diversified
+00:48:39.640 portfolio. So, you know, the the impact
+00:48:41.800 of of there aren't many things that
+00:48:43.600 would cause a coordinated response
+00:48:44.920 across all of my markets. You know,
+00:48:46.560 Brexit basically affected, you know,
+00:48:49.359 the the the a couple of exchange rates
+00:48:51.840 and and the the UK
+00:48:53.840 bond market and the UK equity market.
+00:48:55.840 So, it's quite you know, which might be
+00:48:57.600 like 0.8% of my portfolio perhaps.
+00:49:00.680 Um but that's yeah, I'm being a bit
+00:49:02.560 flippant. Um
+00:49:04.400 It's as a systematic trader it's very
+00:49:08.120 difficult to manage these things because
+00:49:10.400 strictly speaking you need to have a
+00:49:11.960 database of binary events in your
+00:49:14.320 back test and then
+00:49:15.920 work out how you traded them without
+00:49:17.440 future information. Um
+00:49:20.240 a reasonable thing to do is to say well,
+00:49:21.800 you're you're if you're going into a
+00:49:23.400 binary event then your backward looking
+00:49:25.320 vol estimate is going to be biased
+00:49:27.000 downwards.
+00:49:28.640 Um because it doesn't know about the you
+00:49:31.760 know, backward looking vol doesn't know
+00:49:33.000 about the fact that there's a big binary
+00:49:34.400 event happening that's going to mean the
+00:49:35.920 price is going to do this or this.
+00:49:38.120 You know. Um so that's not going to help
+00:49:40.400 you with something like the Euro Swiss
+00:49:42.040 um
+00:49:43.040 the de-pegging because no
+00:49:45.320 everyone knew it was kind of coming but
+00:49:46.360 nobody knew when. Whereas of course
+00:49:47.640 elections and Brexit and non-farm
+00:49:49.840 payrolls we know when they're coming so
+00:49:51.080 that that's nice.
+00:49:52.720 Um so what what um you would do is use
+00:49:55.920 implied vol from the options markets and
+00:49:58.280 and use that and combine that with your
+00:49:59.840 existing realized vol signal.
+00:50:02.200 Um because the implied vol obviously is
+00:50:03.800 going to be higher um at the appropriate
+00:50:05.840 maturity and and um that will tell you
+00:50:08.560 that that you know yes the markets are
+00:50:10.440 quiet at the moment but they're going to
+00:50:11.440 be very risky because there's this thing
+00:50:12.880 happening in a week that's going to mean
+00:50:14.640 as you say yes or no.
+00:50:16.280 Um
+00:50:17.680 if I was running an institutional sort
+00:50:19.640 of level of AUM and with lots of people
+00:50:21.760 I would absolutely do that but I'm not
+00:50:23.800 so collecting you know lots of options
+00:50:25.920 prices and working um implied vol from
+00:50:28.120 them is a going to be huge amount of
+00:50:29.360 work just to get a slightly better vol
+00:50:31.200 estimate so
+00:50:32.640 so I I don't do that.
+00:50:34.280 Um so in prac- just the answer is the my
+00:50:36.560 same answer to regimes I just don't know
+00:50:39.400 or care about my system doesn't know or
+00:50:41.560 care about these binary events they they
+00:50:43.040 just happen.
+00:50:44.880 Okay.
+00:50:45.800 Uh that's understandable. Although I I
+00:50:48.360 have to say I I did make quite a lot of
+00:50:50.080 money betting on Brexit um because I
+00:50:51.720 think the odds were 5 to 1 and to me
+00:50:53.640 even though I was hoping it wouldn't
+00:50:54.880 happen I thought that was a very rich
+00:50:56.120 price so.
+00:50:58.320 Yep. Because somehow people didn't
+00:51:00.240 believe that it was going to happen.
+00:51:01.640 Yeah. Uh yeah. Uh we we which was
+00:51:05.000 strange because it was very clearly
+00:51:06.360 binary event and the margin was very
+00:51:08.520 thin. Yeah I
+00:51:09.840 I would say it was I was putting a 40%
+00:51:11.880 chance on it happening and
+00:51:13.560 you know so a 20% chance was crazy.
+00:51:16.520 Anyway let's move on because that wasn't
+00:51:18.080 systematic.
+00:51:19.600 Yeah.
+00:51:20.480 Uh I think we're running towards the end
+00:51:22.760 of this conversation and my final
+00:51:24.960 question to you is uh what has been your
+00:51:28.080 biggest mistake as an investor?
+00:51:34.240 I mean it's very easy to as I I think
+00:51:36.360 I've made a lot of mistakes as a
+00:51:37.520 discretionary investor that's for sure.
+00:51:39.440 Um I mean like for example last April my
+00:51:41.840 my system carried on trading but
+00:51:44.200 um in my sort of long only book I closed
+00:51:46.240 all my equity positions um and missed
+00:51:48.200 out on quite a nice rally. So uh
+00:51:50.960 you know
+00:51:51.840 that's probably the most recent one in
+00:51:53.520 my head as as a um as a as a
+00:51:55.720 discretionary investor.
+00:51:57.400 As a systematic investor
+00:52:01.000 um I've made so many mistakes.
+00:52:04.200 It's hard to pin one down. Fortunately
+00:52:06.080 none of them have been career ending or
+00:52:07.760 like you know like AUM AUM ending so
+00:52:11.320 um so yeah um
+00:52:14.160 I I think um
+00:52:15.840 overfit- you know I can I can over- I
+00:52:18.160 don't think over-fitting is a thing that
+00:52:19.600 most people tend to fall into and I've
+00:52:23.240 fall I I
+00:52:24.120 I end up doing it myself even with the
+00:52:26.000 best intentions.
+00:52:27.600 Um I would say the three the three main
+00:52:29.760 um things that that can make you go bust
+00:52:31.920 as a systematic trader are over-trading
+00:52:33.640 paying too much in trading costs.
+00:52:35.840 I'm pretty good at that and not doing
+00:52:37.600 that. I've got you know because it's
+00:52:39.040 very easy to quantify and predict
+00:52:40.440 trading costs and and and work out how
+00:52:42.440 to optimize your strategy in the
+00:52:43.720 presence of them.
+00:52:45.160 Uh using too much leverage
+00:52:47.360 is the second one and again I'm again
+00:52:49.000 I'm pretty good at that. Um
+00:52:51.120 but um it's much harder to to avoid
+00:52:53.080 over-fitting. Um every time you do
+00:52:55.280 research and look at historic back tests
+00:52:57.600 you you risk it so
+00:52:59.520 so that that's the thing I'm always
+00:53:01.400 watching out and trying to avoid doing
+00:53:02.960 and so it's probably the sin I've
+00:53:04.000 committed the most of the past as well
+00:53:05.440 to be honest.
+00:53:07.200 Okay. Rob uh that's really great. Thank
+00:53:10.440 you very much for your time. It was a
+00:53:11.800 very exciting conversation and your
+00:53:13.960 insight is just amazing. [music] Thank
+00:53:15.840 you very much. Oh thank you. No it was a
+00:53:17.800 very enjoyable conversation I quite
+00:53:19.200 enjoyed it. Thank you.
+00:53:26.261 >> [music]
