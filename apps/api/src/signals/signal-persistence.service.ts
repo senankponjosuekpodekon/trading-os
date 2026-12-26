@@ -315,7 +315,10 @@ export class SignalPersistenceService {
     const assetIds = [...assetMap.values()].map((a: any) => a.id);
     const liveSignals = assetIds.length
       ? await this.prisma.signal.findMany({
-          where: { assetId: { in: assetIds }, status: { in: ['ACTIVE', 'PENDING'] }, isActive: true, executionStatus: { notIn: ['EXPIRED', 'CLOSED_WIN', 'CLOSED_LOSS', 'CLOSED_BREAKEVEN'] } },
+          where: {
+            assetId: { in: assetIds }, status: { in: ['ACTIVE', 'PENDING'] }, isActive: true,
+            executionStatus: { in: ['PENDING', 'ACTIVE'] },
+          },
           select: { assetId: true, signal: true, timeframe: true },
         })
       : [];

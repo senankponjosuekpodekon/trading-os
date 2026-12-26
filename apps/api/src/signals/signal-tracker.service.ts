@@ -411,7 +411,9 @@ export class SignalTrackerService {
       data: {
         executionStatus: outcome.status as PrismaSignalExecutionStatus,
         // status reflète la résolution — sinon tout reste 'ACTIVE' à vie
-        status: outcome.status === 'EXPIRED' ? 'INVALIDATED' : 'CLOSED',
+        status: outcome.status === 'EXPIRED' ? 'INVALIDATED'
+          : outcome.status === 'ACTIVE' || outcome.status === 'PENDING' ? outcome.status : 'CLOSED',
+        isActive: outcome.status === 'ACTIVE' || outcome.status === 'PENDING',
         ...(outcome.pnlPct !== null ? { finalPnlPct: outcome.pnlPct } : {}),
         ...(mae !== null ? { maxAdverseExcursionPct: mae } : {}),
         maxFavorableExcursionPct: mfe,

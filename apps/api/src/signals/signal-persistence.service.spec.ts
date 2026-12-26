@@ -81,6 +81,17 @@ describe('SignalPersistenceService.saveSignals', () => {
     expect(created[0].qualityScore).toBeNull();
   });
 
+  it('ne déduplique que les exécutions encore PENDING ou ACTIVE', async () => {
+    await service.saveSignals([{
+      symbol: 'EUR/USD', signal: 'BUY', confidence: 82, timeframe: '4h',
+      entry_price: 1.10, stop_loss: 1.09, take_profit_1: 1.12,
+      strategy_id: 's1', indicators: {},
+    }]);
+    expect(prisma.signal.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ executionStatus: { in: ['PENDING', 'ACTIVE'] } }),
+    }));
+  });
+
   it('ignore les signaux NEUTRAL et confidence < 50', async () => {
     await service.saveSignals([
       { symbol: 'EUR/USD', signal: 'NEUTRAL', confidence: 90 },

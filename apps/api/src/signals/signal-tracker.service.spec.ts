@@ -69,6 +69,20 @@ describe('SignalTrackerService', () => {
     expect(service).toBeDefined();
   });
 
+  it.each([false, true])('keeps signal activity consistent with a closing event=%s', async closed => {
+    const events = [{ type: 'ENTRY_HIT', price: 100, sizePct: 100, candleTime: new Date(1000) }];
+    if (closed) events.push({ type: 'SL_HIT', price: 90, sizePct: 100, candleTime: new Date(2000) });
+    mockPrisma.signal.findUniqueOrThrow.mockResolvedValue({ executionEvents: events });
+    await (service as any).recalculateOutcome('s1', 'LONG', 90, [{ high: 105, low: 90 }]);
+    expect(mockPrisma.signal.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        executionStatus: closed ? 'CLOSED_LOSS' : 'ACTIVE',
+        status: closed ? 'CLOSED' : 'ACTIVE',
+        isActive: !closed,
+      }),
+    }));
+  });
+
   describe('processActiveSignals', () => {
     it('should process PENDING and ACTIVE signals', async () => {
       const signals = [{ id: '1' }, { id: '2' }];
@@ -342,6 +356,8 @@ describe('SignalTrackerService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             executionStatus: 'EXPIRED',
+            status: 'INVALIDATED',
+            isActive: false,
             metadata: expect.objectContaining({ expire_reason: 'invalidated_by_stop' }),
           }),
         })
@@ -378,6 +394,8 @@ describe('SignalTrackerService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             executionStatus: 'EXPIRED',
+            status: 'INVALIDATED',
+            isActive: false,
             metadata: expect.objectContaining({ expire_reason: 'missed_move' }),
           }),
         })
@@ -413,6 +431,8 @@ describe('SignalTrackerService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             executionStatus: 'EXPIRED',
+            status: 'INVALIDATED',
+            isActive: false,
             metadata: expect.objectContaining({ expire_reason: 'stale_cap' }),
           }),
         })

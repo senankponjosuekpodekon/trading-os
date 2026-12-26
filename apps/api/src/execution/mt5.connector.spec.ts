@@ -198,7 +198,31 @@ describe('Mt5Connector', () => {
         ).rejects.toThrow(/price et stopLoss/);
       });
 
+      it('refuses an old bridge before sending any order', async () => {
+        mockedAxios.get.mockResolvedValueOnce({ data: { connected: true } });
+        await expect(connector.placeOrder('x', 'y', {
+          symbol: 'EUR/USD', side: 'BUY', type: 'LIMIT', quantity: 10000, price: 1.07, stopPrice: 1.06,
+        })).rejects.toThrow(/incompatible/);
+        expect(mockedAxios.post).not.toHaveBeenCalled();
+      });
+
+      it('does not report an unexpected market response as a pending LIMIT', async () => {
+        mockedAxios.get.mockResolvedValueOnce({ data: {
+          protocol_version: 2, capabilities: { pending_limit: true }, account_mode: 'DEMO', identity_matches: true,
+        } });
+        mockPrelude();
+        mockedAxios.post.mockResolvedValueOnce({ data: { filled: true, order: 777, price: 1.08 } });
+        mockedAxios.get.mockResolvedValueOnce({ data: { items: [] } });
+        await expect(connector.placeOrder('x', 'y', {
+          symbol: 'EUR/USD', side: 'BUY', type: 'LIMIT', quantity: 10000, price: 1.07, stopPrice: 1.06,
+        })).rejects.toThrow();
+        expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      });
+
       it('places a pending order: status NEW, no fill proven', async () => {
+        mockedAxios.get.mockResolvedValueOnce({ data: {
+          protocol_version: 2, capabilities: { pending_limit: true }, account_mode: 'DEMO', identity_matches: true,
+        } });
         mockPrelude();
         mockedAxios.post.mockResolvedValueOnce({ data: { filled: false, pending: true, order: 777, expires_in_min: 60 } });
         const result = await connector.placeOrder('x', 'y', {

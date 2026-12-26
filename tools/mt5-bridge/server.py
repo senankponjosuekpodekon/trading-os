@@ -175,6 +175,8 @@ def health():
     connected = bool(info and info.connected
                      and acct is not None and acct.login)
     return {
+        "protocol_version": 2,
+        "capabilities": {"pending_limit": ALLOW_PENDING},
         "connected": connected,
         "identity_matches": _identity_matches(acct),
         "read_only": os.getenv("MT5_READ_ONLY", "1") != "0",

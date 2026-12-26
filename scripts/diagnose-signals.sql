@@ -18,7 +18,7 @@ SELECT (SELECT max(created_at) FROM signal_logs) AS dernier_log_moteur,
        (SELECT max("createdAt") FROM signals)    AS dernier_signal_enregistre;
 
 \echo '== 4. DEDUP : signaux restés ACTIVE/PENDING anciens (ils bloquent les nouveaux du même actif/sens/TF)'
-SELECT a.symbol, s.signal, s.timeframe, s.status, s."executionStatus", s."createdAt", s."expiresAt"
+SELECT a.symbol, s.signal, s.timeframe, s.status, s.execution_status, s."createdAt", s."expiresAt"
 FROM signals s JOIN assets a ON a.id = s."assetId"
 WHERE s."isActive" AND s.status IN ('ACTIVE','PENDING') AND s."createdAt" < now() - interval '2 days'
 ORDER BY s."createdAt" LIMIT 50;
@@ -26,7 +26,7 @@ ORDER BY s."createdAt" LIMIT 50;
 \echo '== 5. Répartition par marché sur les 7 derniers jours vs 7 jours précédents (quel marché s''est tu ?)'
 SELECT coalesce(market,'?') AS marche,
   count(*) FILTER (WHERE created_at > now() - interval '7 days')  AS derniers_7j,
-  count(*) FILTER (WHERE created_at <= now() - interval '7 days' AND created_at > now() - interval '14 days') AS 7j_precedents
+  count(*) FILTER (WHERE created_at <= now() - interval '7 days' AND created_at > now() - interval '14 days') AS jours7_precedents
 FROM signal_logs WHERE created_at > now() - interval '14 days' GROUP BY 1 ORDER BY 2 DESC;
 
 \echo '== 6. Actifs et stratégies actifs (si 0 => rien n''est scanné)'

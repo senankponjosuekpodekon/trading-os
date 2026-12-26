@@ -11,6 +11,55 @@ import pandas as pd
 from routers.scan_fetchers import fetch_klines_fallback
 
 
+def test_global_scan_prefers_mt5_and_preserves_source():
+    from routers import scan_routes
+    sample = _make_df(60)
+    mt5 = AsyncMock(return_value=sample)
+    binance = AsyncMock(return_value=_make_df(60))
+    failures = {'BTC/USDT': ['previous_failure']}
+    with patch.dict(os.environ, {'PRICE_FEED_PROVIDERS': ' MT5,binance'}), \
+         patch.object(scan_routes, 'fetch_mt5_klines', mt5), \
+         patch.object(scan_routes, 'fetch_binance_klines', binance):
+        result = asyncio.run(scan_routes._fetch_scan_candles('BTC/USDT', '15m', failures))
+    assert result is sample
+    assert result.attrs['provider'] == 'mt5'
+    assert failures == {}
+    mt5.assert_awaited_once_with('BTC/USDT', '15m')
+    binance.assert_not_awaited()
+
+
+def test_global_scan_skips_short_history_and_recovers_after_provider_error():
+    from routers import scan_routes
+    sample = _make_df(60)
+    with patch.dict(os.environ, {'PRICE_FEED_PROVIDERS': 'mt5,binance'}), \
+         patch.object(scan_routes, 'fetch_mt5_klines', AsyncMock(side_effect=RuntimeError('offline'))), \
+         patch.object(scan_routes, 'fetch_binance_klines', AsyncMock(return_value=_make_df(10))), \
+         patch.object(scan_routes, 'fetch_deriv_klines', AsyncMock(return_value=sample)):
+        result = asyncio.run(scan_routes._fetch_scan_candles('V75', '15m', {}))
+    assert result is sample
+    assert result.attrs['provider'] == 'deriv'
+
+
+def test_global_scan_records_all_exhausted_providers():
+    from routers import scan_routes
+    failures = {}
+    with patch.dict(os.environ, {'PRICE_FEED_PROVIDERS': 'mt5,binance'}), \
+         patch.object(scan_routes, 'fetch_mt5_klines', AsyncMock(return_value=None)), \
+         patch.object(scan_routes, 'fetch_binance_klines', AsyncMock(return_value=None)), \
+         patch.object(scan_routes, 'fetch_deriv_klines', AsyncMock(return_value=None)), \
+         patch.object(scan_routes, 'fetch_yfinance_klines', AsyncMock(return_value=None)), \
+         patch.object(scan_routes, 'fetch_twelvedata_klines', AsyncMock(return_value=None)):
+        result = asyncio.run(scan_routes._fetch_scan_candles('EUR/USD', '15m', failures))
+    assert result is None
+    assert failures['EUR/USD'] == ['mt5', 'binance', 'deriv', 'yfinance', 'twelvedata']
+
+
+def test_yfinance_intraday_period_stays_within_retention():
+    from routers.symbol_mappings import TF_TO_YF_PERIOD
+    assert TF_TO_YF_PERIOD['5m'] == '1mo'
+    assert TF_TO_YF_PERIOD['15m'] == '1mo'
+
+
 def _make_df(rows=3) -> pd.DataFrame:
     return pd.DataFrame({
         "time": list(range(rows)),

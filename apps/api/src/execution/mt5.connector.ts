@@ -55,8 +55,15 @@ export class Mt5Connector implements ExchangeConnector {
       if (process.env.MT5_ALLOW_PENDING !== '1') {
         throw new BadRequestException('MT5: ordres LIMIT désactivés (MT5_ALLOW_PENDING=1 requis).');
       }
-      if (!params.price || params.price <= 0 || !params.stopPrice) {
+      if (!params.price || !Number.isFinite(params.price) || params.price <= 0 || !params.stopPrice) {
         throw new BadRequestException('MT5: un ordre LIMIT exige price et stopLoss.');
+      }
+      const { data: health } = await axios.get(`${this.bridgeUrl}/health`, {
+        timeout: 10000, headers: this.headers,
+      });
+      if (health?.protocol_version !== 2 || health?.capabilities?.pending_limit !== true
+        || health?.account_mode !== 'DEMO' || health?.identity_matches !== true) {
+        throw new ServiceUnavailableException('MT5: bridge incompatible ou non vérifié pour LIMIT');
       }
     }
 
@@ -69,7 +76,10 @@ export class Mt5Connector implements ExchangeConnector {
     const referencePrice = params.side === 'BUY' ? quote.ask : quote.bid;
     const sl = params.stopPrice;
     const tp = params.takeProfit;
-    validateStops(params.side, referencePrice, sl, tp, contract);
+    if (isLimit && (params.side === 'BUY' ? params.price! >= quote.ask : params.price! <= quote.bid)) {
+      throw new BadRequestException('MT5: prix LIMIT non passif');
+    }
+    validateStops(params.side, isLimit ? params.price! : referencePrice, sl, tp, contract);
     // 4. Marge : seulement si le broker publie une marge fixe par lot ;
     //    mode flottant (forex) → on laisse le broker rejeter.
     const margin = marginRequired(volume, contract);
@@ -105,6 +115,9 @@ export class Mt5Connector implements ExchangeConnector {
         throw new BadRequestException(`MT5: ${d.error}`);
       }
 
+      if (isLimit && (d.pending !== true || d.filled !== false || !d.order)) {
+        throw new ServiceUnavailableException('MT5: réponse LIMIT inattendue, réconciliation nécessaire');
+      }
       if (isLimit) {
         // Ordre posé, pas exécuté : aucun fill prouvé (quantité 0) → la position
         // reste PENDING jusqu'à confirmation par la réconciliation.

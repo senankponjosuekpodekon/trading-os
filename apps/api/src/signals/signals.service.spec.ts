@@ -324,6 +324,25 @@ describe('SignalsService', () => {
   });
 
   describe('scheduled scans (cron)', () => {
+    it.each(['8', 'NaN', 'Infinity', '0', '-1'])('découpe les scans sans perdre de symbole avec SCAN_CHUNK_SIZE=%s', async value => {
+      const previous = process.env.SCAN_CHUNK_SIZE;
+      process.env.SCAN_CHUNK_SIZE = value;
+      try {
+        const symbols = Array.from({ length: 19 }, (_, i) => `ASSET${i}`);
+        mockPrisma.asset.findMany.mockResolvedValue(symbols.map(symbol => ({ symbol })));
+        mockPrisma.strategy.findMany.mockResolvedValue([
+          { id: 's1', rules: {}, analysisTimeframe: '1h' },
+        ]);
+        const scan = jest.spyOn(service, 'triggerScan').mockResolvedValue({ saved: [] } as any);
+        await service.scheduledIntradayScan();
+        expect(scan.mock.calls.map(args => args[0]).flat()).toEqual(symbols);
+        expect(scan.mock.calls.every(args => args[0].length <= 8)).toBe(true);
+      } finally {
+        if (previous === undefined) delete process.env.SCAN_CHUNK_SIZE;
+        else process.env.SCAN_CHUNK_SIZE = previous;
+      }
+    });
+
     it('scheduledMorningScan groups strategies by analysisTimeframe and scans each group', async () => {
       mockPrisma.asset.findMany.mockResolvedValue([{ symbol: 'BTC/USDT' }, { symbol: 'ETH/USDT' }]);
       const strategies = [

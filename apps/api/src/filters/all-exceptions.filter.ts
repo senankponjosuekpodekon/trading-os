@@ -51,9 +51,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       status = exception.getStatus();
       const res = exception.getResponse();
       message = typeof res === 'string' ? res : (res as any).message || message;
-      if (status === HttpStatus.TOO_MANY_REQUESTS) {
-        code = ErrorCode.RATE_LIMITED;
-      }
+      const codesByStatus: Partial<Record<number, ErrorCode>> = {
+        [HttpStatus.BAD_REQUEST]: ErrorCode.VALIDATION_ERROR,
+        [HttpStatus.UNAUTHORIZED]: ErrorCode.UNAUTHORIZED,
+        [HttpStatus.FORBIDDEN]: ErrorCode.FORBIDDEN,
+        [HttpStatus.NOT_FOUND]: ErrorCode.NOT_FOUND,
+        [HttpStatus.TOO_MANY_REQUESTS]: ErrorCode.RATE_LIMITED,
+      };
+      code = codesByStatus[status] ?? ErrorCode.INTERNAL_ERROR;
     } else if (exception instanceof Error) {
       message = isProd ? 'Internal server error' : exception.message;
     }

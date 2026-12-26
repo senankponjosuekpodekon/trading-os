@@ -3,6 +3,7 @@ from utils.veto_stats import last_funnel, record_scan
 from typing import Optional
 from collections import defaultdict
 import json
+import os
 import asyncio
 import time
 import pandas as pd
@@ -50,6 +51,7 @@ from routers.symbol_mappings import (
     TF_MAP,
 )
 from routers.scan_fetchers import (
+    fetch_mt5_klines,
     fetch_twelvedata_klines,
     fetch_deriv_klines,
     fetch_yfinance_klines,
@@ -65,6 +67,32 @@ atexit.register(lambda: _executor.shutdown(wait=False))
 
 # TTL for scan cache (legacy constant used outside warmup loops)
 WARMUP_TTL_SECONDS = 240
+
+async def _fetch_scan_candles(sym: str, tf: str, provider_failures: dict) -> Optional[pd.DataFrame]:
+    providers = []
+    if 'mt5' in {p.strip().lower() for p in os.getenv('PRICE_FEED_PROVIDERS', '').split(',')}:
+        providers.append(('mt5', fetch_mt5_klines))
+    # Essai Binance en premier (crypto)
+    providers.append(('binance', fetch_binance_klines))
+    # Fallback Deriv pour indices synthétiques
+    providers.append(('deriv', fetch_deriv_klines))
+    # Fallback yfinance pour forex/commodities (gratuit, illimité, proxy volume)
+    providers.append(('yfinance', fetch_yfinance_klines))
+    # Fallback Twelve Data (quota free: 8 req/min, 800/jour) — dernier recours
+    providers.append(('twelvedata', fetch_twelvedata_klines))
+    for name, fetcher in providers:
+        try:
+            df = await fetcher(sym, tf)
+        except Exception as exc:
+            logger.warning('scan_provider_failed', symbol=sym, timeframe=tf, provider=name, error_type=type(exc).__name__)
+            df = None
+        if df is not None and len(df) >= 50:
+            provider_failures.pop(sym, None)
+            df.attrs['provider'] = name
+            return df
+        provider_failures.setdefault(sym, []).append(name)
+    return None
+
 
 router = APIRouter()
 
@@ -100,31 +128,7 @@ async def scan_multi(req: ScanRequest):
                 missing_symbols.append(sym)
 
     async def _fetch(sym: str) -> Optional[pd.DataFrame]:
-        # Essai Binance en premier (crypto)
-        df = await fetch_binance_klines(sym, tf)
-        if df is not None:
-            provider_failures.pop(sym, None)
-            return df
-        provider_failures[sym].append("binance")
-        # Fallback Deriv pour indices synthétiques
-        df = await fetch_deriv_klines(sym, tf)
-        if df is not None:
-            provider_failures.pop(sym, None)
-            return df
-        provider_failures[sym].append("deriv")
-        # Fallback yfinance pour forex/commodities (gratuit, illimité, proxy volume)
-        df = await fetch_yfinance_klines(sym, tf)
-        if df is not None:
-            provider_failures.pop(sym, None)
-            return df
-        provider_failures[sym].append("yfinance")
-        # Fallback Twelve Data (quota free: 8 req/min, 800/jour) — dernier recours
-        df = await fetch_twelvedata_klines(sym, tf)
-        if df is not None:
-            provider_failures.pop(sym, None)
-            return df
-        provider_failures[sym].append("twelvedata")
-        return None
+        return await _fetch_scan_candles(sym, tf, provider_failures)
 
     # 1a. Fetch régimes MTF + HTF en parallèle selon la hiérarchie 3-TF
     # 5m  -> MTF=1h,  HTF=4h
