@@ -196,12 +196,33 @@ export class SignalsService {
       byTf.get(tf)!.push(s);
     }
 
-    // Launch one scan per timeframe group
+    // Un scan par timeframe, découpé en lots de symboles. Un seul appel
+    // /scan/multi pour tous les symboles dépassait le timeout de 90 s : l'API
+    // abandonnait la réponse (le moteur continuait et journalisait dans
+    // signal_logs) et plus aucun Signal n'était persisté.
+    const chunkSize = Math.max(1, Number(process.env.SCAN_CHUNK_SIZE ?? 8));
+    const chunks: string[][] = [];
+    for (let i = 0; i < symbols.length; i += chunkSize) chunks.push(symbols.slice(i, i + chunkSize));
+
+    const runTf = async (tf: string, tfStrategies: any[]) => {
+      this.logger.log(`CRON: scan ${tfStrategies.length} stratégies sur TF=${tf}, ${symbols.length} symboles (${chunks.length} lots)`);
+      let ok = 0;
+      let lastErr: unknown;
+      for (const chunk of chunks) {
+        try {
+          await this.triggerScan(chunk, tf, { strategies: tfStrategies });
+          ok++;
+        } catch (e) {
+          lastErr = e;
+          this.logger.error('scan_chunk_failed', { tf, symbols: chunk.length, error: (e as Error)?.message });
+        }
+      }
+      if (ok === 0) throw lastErr ?? new Error(`scan ${tf} vide`);
+      if (ok < chunks.length) this.logger.warn('scan_partial', { tf, ok, total: chunks.length });
+    };
+
     const scans: Promise<any>[] = [];
-    for (const [tf, tfStrategies] of byTf) {
-      this.logger.log(`CRON: scan ${tfStrategies.length} stratégies sur TF=${tf}, ${symbols.length} symboles`);
-      scans.push(this.triggerScan(symbols, tf, { strategies: tfStrategies }));
-    }
+    for (const [tf, tfStrategies] of byTf) scans.push(runTf(tf, tfStrategies));
     const outcomes = await Promise.allSettled(scans);
     // Ne jamais avaler un échec de scan : sans ça le cron se déclare « ok »
     // alors que le moteur n'a rien produit (signaux muets sans aucune alerte).
