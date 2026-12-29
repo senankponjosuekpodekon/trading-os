@@ -18,3 +18,20 @@ def test_record_scan_funnel():
     assert snap["total"] == 3 and snap["actionable"] == 1
     assert snap["causes"] == {"macro_event": 1, "score_below_threshold": 1}
     assert last_funnel()["by_symbol"]["EURUSD"] == "macro_event"
+
+
+def test_score_aware_classification_and_distribution():
+    from utils.veto_stats import classify, record_scan
+
+    assert classify({"signal": "NEUTRAL", "score": 12, "explanation": ""}) == "score_below_threshold"
+    assert classify({"signal": "NEUTRAL", "score": -55, "explanation": ""}) == "unclassified_veto"
+    snap = record_scan(
+        [
+            {"symbol": "A", "signal": "NEUTRAL", "score": 5},
+            {"symbol": "B", "signal": "NEUTRAL", "score": -35},
+            {"symbol": "C", "signal": "NEUTRAL", "score": 25},
+        ],
+        "1h",
+    )
+    d = snap["neutral_abs_score"]
+    assert d["n"] == 3 and d["max"] == 35.0 and d["buckets"]["30-40"] == 1
