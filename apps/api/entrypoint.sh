@@ -86,6 +86,27 @@ async function main() {
       isActive: true,
     },
   });
+  const brvmValueSwingRules = {
+    ema_fast: 20, ema_slow: 50, ema_trend: 100, rsi_period: 14,
+    rsi_oversold: 30, rsi_overbought: 70, rsi_bullish_zone: 45, rsi_bearish_zone: 55,
+    min_confidence: 55, min_dps: 50, volume_spike_min: 1.1,
+    use_price_action: true, use_sr_zones: true, use_patterns: true, atr_min_pct: 0.1,
+    timeframes: ['1d'], trigger: 'BREAKOUT', profiles: ['INVESTOR', 'SWING'], markets: ['STOCKS'],
+    filters: { regime: ['TRENDING_BULL', 'TRENDING_BEAR', 'RANGING'] },
+    exit_rules: { sl_atr: 2.0, tp1_atr: 2.5, tp2_atr: 4.0 },
+  };
+  await prisma.strategy.upsert({
+    where: { name: 'BRVM Value Swing' },
+    update: {},
+    create: {
+      name: 'BRVM Value Swing',
+      description: 'Swing EMA/RSI adapté aux actions BRVM (données quotidiennes, faible liquidité). Analyse et entrée en 1d.',
+      rules: brvmValueSwingRules,
+      analysisTimeframe: '1d',
+      entryTimeframe: '1d',
+      isActive: true,
+    },
+  });
   const rawPassword = process.env.ADMIN_PASSWORD;
   if (!rawPassword) {
     console.warn('[SECURITY] ADMIN_PASSWORD not set — generating a random one.');

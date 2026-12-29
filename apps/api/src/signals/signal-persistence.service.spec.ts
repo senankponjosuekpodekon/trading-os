@@ -10,17 +10,23 @@ describe('SignalPersistenceService.saveSignals', () => {
   let created: any[];
 
   const asset = { id: 'a1', symbol: 'EUR/USD', market: { name: 'Forex' } };
+  const brvmAsset = { id: 'a2', symbol: 'SNTS', market: { name: 'BRVM' } };
   const strategy = { id: 's1', name: 'EMA Trend + RSI' };
+  const brvmStrategy = { id: 's-brvm', name: 'BRVM Value Swing' };
 
   beforeEach(() => {
     created = [];
     prisma = {
       strategy: {
-        findFirst: jest.fn().mockResolvedValue(strategy),
-        findMany: jest.fn().mockResolvedValue([strategy]),
+        findFirst: jest.fn().mockImplementation(({ where }) => Promise.resolve(
+          where?.name === 'BRVM Value Swing' ? brvmStrategy : strategy,
+        )),
+        findMany: jest.fn().mockResolvedValue([strategy, brvmStrategy]),
       },
       asset: {
-        findMany: jest.fn().mockResolvedValue([asset]),
+        findMany: jest.fn().mockImplementation(({ where }) => Promise.resolve(
+          [asset, brvmAsset].filter(a => where.symbol.in.includes(a.symbol)),
+        )),
       },
       signal: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -98,5 +104,36 @@ describe('SignalPersistenceService.saveSignals', () => {
       { symbol: 'EUR/USD', signal: 'BUY', confidence: 40, entry_price: 1.1 },
     ]);
     expect(prisma.signal.create).not.toHaveBeenCalled();
+  });
+
+  it('rattache un signal BRVM sans strategy_id à BRVM Value Swing', async () => {
+    await service.saveSignals([{
+      symbol: 'SNTS', signal: 'BUY', confidence: 57, timeframe: '1d',
+      entry_price: 12000, stop_loss: 11000, take_profit_1: 13500,
+      asset_type: 'BRVM', indicators: {},
+    }]);
+    expect(prisma.signal.create).toHaveBeenCalledTimes(1);
+    expect(created[0].strategyId).toBe('s-brvm');
+    expect(prisma.signalLog.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ strategyId: null }),
+    }));
+  });
+
+  it('un échec de création sur un signal ne bloque pas le suivant', async () => {
+    prisma.signal.create
+      .mockRejectedValueOnce(new Error('bad payload'))
+      .mockImplementation(({ data }) => {
+        created.push(data);
+        return Promise.resolve({ id: 'sig2', ...data });
+      });
+
+    const saved = await service.saveSignals([
+      { symbol: 'EUR/USD', signal: 'BUY', confidence: 82, timeframe: '4h', entry_price: 1.1, strategy_id: 's1', indicators: {} },
+      { symbol: 'SNTS', signal: 'SELL', confidence: 61, timeframe: '1d', entry_price: 12000, asset_type: 'BRVM', indicators: {} },
+    ]);
+
+    expect(prisma.signal.create).toHaveBeenCalledTimes(2);
+    expect(saved).toHaveLength(1);
+    expect(created[0].assetId).toBe('a2');
   });
 });
