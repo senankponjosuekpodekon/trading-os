@@ -274,13 +274,23 @@ export class SignalPersistenceService {
     alertUserId = '*',
     opts?: { signalAllowance?: { limit: number | null; used: number } | null; userId?: string },
   ) {
-    const defaultStrategy = await this.prisma.strategy.findFirst({ where: { name: 'EMA Trend + RSI' } });
+    const [defaultStrategy, brvmStrategy] = await Promise.all([
+      this.prisma.strategy.findFirst({ where: { name: 'EMA Trend + RSI' } }),
+      this.prisma.strategy.findFirst({ where: { name: 'BRVM Value Swing' } }),
+    ]);
     const marketContext = await this._buildMarketContext();
 
     // ── Lookups bulk : 1 requête assets + 1 requête strategies pour tout
     //    le batch, au lieu de 2 requêtes par signal ─────────────────────
     const actionable = results.filter(r => r.signal && r.signal !== 'NEUTRAL');
     const persistable = actionable.filter(r => r.confidence >= 50);
+    const dropReasons = {
+      belowConfidence: actionable.length - persistable.length,
+      missingAsset: 0,
+      dedupLive: 0,
+      missingStrategy: 0,
+      createFailed: 0,
+    };
     const symbols = [...new Set(actionable.map(r => r.symbol))];
     const assetMap = new Map<string, any>(
       (symbols.length
@@ -351,23 +361,30 @@ export class SignalPersistenceService {
       // so it appears as a SignalCard and can be tracked through confirmation
 
       const asset = assetMap.get(r.symbol);
-      if (!asset) continue;
+      if (!asset) {
+        dropReasons.missingAsset++;
+        continue;
+      }
 
       // Dédup batch + cross-scan : un signal identique déjà live n'est pas recréé
       const liveKey = `${asset.id}:${r.signal}:${r.timeframe}`;
-      if (liveSignalKeys.has(liveKey)) continue;
+      if (liveSignalKeys.has(liveKey)) {
+        dropReasons.dedupLive++;
+        continue;
+      }
       liveSignalKeys.add(liveKey);
 
       let strategy: any = r.strategy_id ? strategyMap.get(r.strategy_id) : null;
       if (!strategy) {
-        // BRVM signals have no strategy_id — don't mislabel them as 'EMA Trend + RSI'
-        // Only use defaultStrategy for crypto/forex signals that should have one
-        const isBrvm = asset.market?.name === 'BRVM';
-        if (!isBrvm) {
-          strategy = defaultStrategy;
-        }
+        // Les signaux BRVM arrivent sans strategy_id : les rattacher à leur
+        // stratégie dédiée au lieu de les abandonner silencieusement. Ne pas
+        // les étiqueter « EMA Trend + RSI », qui ne reflète pas le calcul BRVM.
+        strategy = asset.market?.name === 'BRVM' ? brvmStrategy : defaultStrategy;
       }
-      if (!strategy) continue;
+      if (!strategy) {
+        dropReasons.missingStrategy++;
+        continue;
+      }
 
       // Détecter si le sentiment est déjà enrichi ou encore en attente
       const sentimentPresent = !!(r.news_sentiment || r.scraper_sentiment);
@@ -383,7 +400,9 @@ export class SignalPersistenceService {
         this.buildExpectedMoveSummary(expectedMoveDetails) ?? this.buildExpectedMoveSummary(r.expected_move);
       const expectedMoveSnapshot = expectedMoveSummary ?? r.expected_move ?? null;
 
-      const signal = await this.prisma.signal.create({
+      let signal: any;
+      try {
+        signal = await this.prisma.signal.create({
         data: {
           assetId: asset.id,
           strategyId: strategy.id,
@@ -469,7 +488,17 @@ export class SignalPersistenceService {
           asset: { select: { symbol: true, name: true } },
           strategy: { select: { name: true } },
         },
-      });
+        });
+      } catch (error) {
+        dropReasons.createFailed++;
+        this.logger.warn('signal_create_failed', {
+          symbol: r.symbol,
+          signal: r.signal,
+          timeframe: r.timeframe,
+          error: (error as Error)?.message ?? String(error),
+        });
+        continue;
+      }
       // Attacher la confidence technique (avant sentiment) pour le pass 2
       (signal as any)._technical_confidence = r._confidence_before_sentiment ?? r.confidence;
       (signal as any)._raw = r;
@@ -558,7 +587,9 @@ export class SignalPersistenceService {
               timeframe: r.timeframe,
               signalId: null,
               signalType: r.signal as any,
-              strategyId: strategy.id,
+              // Le pré-pass journalise la valeur brute (`null` pour BRVM),
+              // pas la stratégie de repli résolue ensuite.
+              strategyId: r.strategy_id ?? null,
               createdAt: { gte: new Date(Date.now() - 60_000) },
             },
             data: { signalId: signal.id },
@@ -595,6 +626,13 @@ export class SignalPersistenceService {
     if (opts?.userId && signalsCounted > 0) {
       await this.quota.incrementSignalUsage(opts.userId, signalsCounted);
     }
+    this.logger.log('signal_persistence_report', {
+      received: results.length,
+      actionable: actionable.length,
+      persistable: persistable.length,
+      saved: saved.length,
+      dropped: dropReasons,
+    });
     return saved;
   }
 
