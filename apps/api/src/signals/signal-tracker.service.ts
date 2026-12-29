@@ -147,6 +147,34 @@ export class SignalTrackerService {
     const hardCapMs = signal.expiresAt
       ? signal.createdAt.getTime() + 4 * (signal.expiresAt.getTime() - signal.createdAt.getTime())
       : 0;
+    // Garde-fou global : la fenêtre de traitement (jusqu'à 4× TTL) est
+    // entièrement consommée — le signal est mort quel que soit son état.
+    // Sans ça, la dernière bougie de la fenêtre `until` est refetch à chaque
+    // run (newCandles jamais vide) et le chemin d'expiration n'est jamais
+    // atteint — zombie traité à chaque minute + blocage de la dédup.
+    // lastProcessedCandle est un openTime de bougie : s'il dépasse le cap,
+    // l'horloge réelle est aussi passée — pas besoin de Date.now().
+    if (hardCapMs && signal.lastProcessedCandle && signal.lastProcessedCandle.getTime() >= hardCapMs) {
+      const meta = (signal.metadata as any) ?? {};
+      try {
+        await this.prisma.signalExecutionEvent.createMany({
+          data: [{ signalId, type: 'EXPIRED', price: signal.entryPrice ?? 0, candleTime: new Date(), candleTimeframe: signal.timeframe }],
+          skipDuplicates: true,
+        });
+      } catch { /* event déjà présent — l'essentiel est de clôturer le signal */ }
+      await this.prisma.signal.update({
+        where: { id: signalId },
+        data: {
+          executionStatus: 'EXPIRED',
+          status: 'INVALIDATED',
+          isActive: false,
+          metadata: { ...meta, expire_reason: 'stale_cap' } as any,
+        },
+      });
+      await Promise.resolve(this.featureStore.attachOutcome(signalId, 'EXPIRED', null)).catch(() => {});
+      this._resolveMemory(signalId, 'EXPIRED', null);
+      return;
+    }
     const until = signal.expiresAt
       ? new Date(hardCapMs + this._timeframeMs(signal.timeframe))
       : undefined;

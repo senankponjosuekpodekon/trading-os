@@ -438,5 +438,51 @@ describe('SignalTrackerService', () => {
         })
       );
     });
+
+    it('should expire an ACTIVE signal whose processing window is exhausted (zombie)', async () => {
+      // Reproduit le cas prod : entry touchée il y a des semaines, fenêtre
+      // 4× TTL entièrement consommée, refetch de la dernière bougie à chaque
+      // run → sans ce garde-fou le signal reste ACTIVE indéfiniment.
+      const signal = {
+        id: '1',
+        signal: 'BUY',
+        entryPrice: 100,
+        stopLoss: 90,
+        takeProfit1: 110,
+        executionStatus: 'ACTIVE',
+        status: 'ACTIVE',
+        isActive: true,
+        // cap = 2024-01-02T00:00 ; la dernière bougie traitée le dépasse
+        lastProcessedCandle: new Date('2024-01-02T01:00:00Z'),
+        currentStopLoss: 90,
+        asset: { symbol: 'WTI/USD' },
+        timeframe: '1h',
+        createdAt: new Date('2024-01-01T00:00:00Z'),
+        expiresAt: new Date('2024-01-01T06:00:00Z'),
+        executionEvents: [{ type: 'ENTRY_HIT', price: 100 }],
+        metadata: {},
+      };
+
+      mockPrisma.signal.findUniqueOrThrow.mockResolvedValue(signal);
+
+      await service.processSignal('1');
+
+      expect(mockCandleRepo.getSince).not.toHaveBeenCalled();
+      expect(mockPrisma.signalExecutionEvent.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.arrayContaining([expect.objectContaining({ signalId: '1', type: 'EXPIRED' })]),
+        })
+      );
+      expect(mockPrisma.signal.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            executionStatus: 'EXPIRED',
+            status: 'INVALIDATED',
+            isActive: false,
+            metadata: expect.objectContaining({ expire_reason: 'stale_cap' }),
+          }),
+        })
+      );
+    });
   });
 });
